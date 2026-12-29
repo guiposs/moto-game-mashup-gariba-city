@@ -1,0 +1,105 @@
+<!doctype html><meta charset="utf-8"><title>Conversor de veículos</title>
+<!-- Modelos .glb baixados -> assets/veiculos.bin, veiculos.json e veiculo_*.webp.
+     Uso: numa pasta à parte, ponha vendor/ deste projeto, meshopt_simplifier.module.js (npm meshoptimizer) e glb/<id>.glb (ids abaixo; origem e licença em assets/veiculos_LICENSE.md).
+     Sirva a pasta com um servidor que aceite PUT em out/ e abra esta página. O que ela faz: vira a frente para +z e põe em metros, joga fora o que não se vê de fora,
+     junta as texturas numa só (à direita, a máscara do que é pintura), acha as rodas e gera as versões de perto e de longe. -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><body style="margin:0;background:#222;color:#fff;font:14px sans-serif"><pre id=log></pre>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from './vendor/GLTFLoader.js'; import { MeshoptSimplifier as S } from './meshopt_simplifier.module.js';
+// turn: giro (quartos de volta) que leva a frente para +z; len: comprimento real (m); paint: material pintado, ou [material, cor da pintura na textura]
+const LIST = {
+  logan: { id: 'e4f946', far: .035, turn: 0, len: 4.25, paint: ['Kuzov1', '#7a2c28'] }, punto: { id: 'f57b91', turn: 1, len: 3.84, paint: 'T188S_body' }, hatch: { id: '055ff8', turn: 1, len: 4.04 },
+  duster: { id: '30bc2e', far: .028, turn: 0, len: 4.31, paint: 'varnish' }, amarok: { id: '7d4c47', turn: 0, len: 5.25, paint: 'Silver_paint_metallic' }, furgao: { id: '8a651a', turn: 0, len: 5, paint: 'varnish' },
+  fusca: { id: 'cb6e82', hub: true, turn: 2, len: 4.07, paint: ['', '#3b8c9e'] }, kombi: { id: '4e19f9', hub: true, turn: 0, len: 4.5, paint: ['Set1.001', '#1f6f8b'], drop: /^Ground/ }, seda: { id: '7fd6e1', turn: 1, len: 4.55, paint: 'solar_body' },
+  civic: { id: 'f81da3', far: .028, turn: 0, len: 4.07, paint: 'Car_Paint' }, picape: { id: 'ca1962', turn: 1, len: 4.9, paint: /^(body|doorshut)$/ },
+  dt125: { id: 'b58452', far: .05, turn: 2, len: 2.15 }, r3: { id: 'e34648', far: .04, turn: 2, len: 2.09 }, derbi: { id: '5e3ba0', turn: 1, len: 1.75 },
+};
+const NEAR = 9000, FAR = 1500, log = t => { document.getElementById('log').textContent += t + '\n'; };
+const R = new THREE.WebGLRenderer({ antialias: false }), N = 1200, target = new THREE.WebGLRenderTarget(N, N), px = new Uint8Array(N * N * 4);
+const idMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'attribute vec3 tid; varying vec3 v; void main(){ v = tid; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec3 v; void main(){ gl_FragColor = vec4(v, gl_FrontFacing ? 1. : .5); }' });
+const pixels = t => { const c = document.createElement('canvas'); c.width = t.image.width; c.height = t.image.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(t.image, 0, 0); return { w: c.width, h: c.height, d: g.getImageData(0, 0, c.width, c.height).data }; };
+const read = (p, u, v) => { const x = Math.min(p.w - 1, Math.floor((u - Math.floor(u)) * p.w)), y = Math.min(p.h - 1, Math.floor((v - Math.floor(v)) * p.h)), i = (y * p.w + x) * 4; return [p.d[i], p.d[i + 1], p.d[i + 2], p.d[i + 3]]; };
+
+async function convert(name, o) {
+  const root = (await new GLTFLoader().loadAsync(`./glb/${o.id}.glb`)).scene; root.rotation.y = o.turn * Math.PI / 2; root.updateMatrixWorld(true);
+  // 1. sopa de triângulos, já no lugar
+  const T = [], cache = new Map(), pix = t => t && (cache.get(t.source) ?? (cache.set(t.source, pixels(t)), cache.get(t.source))), v = new THREE.Vector3(), nm = new THREE.Matrix3(), maps = [];
+  root.traverse(m => {
+    if (!m.isMesh || o.drop?.test(m.material.name)) return; const k = m.material, g = m.geometry, P = g.attributes.position, Q = g.attributes.normal, U = g.attributes.uv, I = g.index, n = (I ?? P).count, map = pix(k.map), rm = pix(k.roughnessMap), mm = pix(k.metalnessMap); nm.getNormalMatrix(m.matrixWorld);
+    let slot = -1; if (map) { slot = maps.findIndex(q => q.map === map && q.name === k.name); if (slot < 0) slot = maps.push({ map, name: k.name }) - 1; }
+    const flat = k.transparent && k.opacity < .8, painted = !Array.isArray(o.paint) && o.paint && (o.paint.test ? o.paint.test(k.name) : o.paint === k.name);
+    for (let i = 0; i < n; i += 3) {
+      const t = { p: [], n: [], u: [], slot, paint: painted ? 1 : 0, c: painted ? [1, 1, 1] : flat ? [.012, .016, .02] : k.color.toArray(), glass: flat };
+      for (let j = 0; j < 3; j++) { const a = I ? I.getX(i + j) : i + j; v.fromBufferAttribute(P, a).applyMatrix4(m.matrixWorld); t.p.push(v.x, v.y, v.z); if (Q) v.fromBufferAttribute(Q, a).applyMatrix3(nm).normalize(); else v.set(0, 1, 0); t.n.push(v.x, v.y, v.z); t.u.push(U ? U.getX(a) : 0, U ? U.getY(a) : 0); }
+      const cu = (t.u[0] + t.u[2] + t.u[4]) / 3, cv = (t.u[1] + t.u[3] + t.u[5]) / 3; for (const a of [0, 1]) { const f = Math.floor((a ? cv : cu)); for (let j = 0; j < 3; j++) t.u[j * 2 + a] = Math.min(1, Math.max(0, t.u[j * 2 + a] - f)); }
+      if (map && !flat && k.transparent && read(map, cu, cv)[3] < 150) t.glass = true; if (map && flat) { t.slot = -1; }
+      if (map && t.glass) { t.slot = -1; t.c = [.012, .016, .02]; }
+      t.r = t.glass ? .06 : Math.min(1, (k.roughness ?? .6) * (rm ? read(rm, cu, cv)[1] / 255 : 1)); t.m = t.glass ? 0 : Math.min(1, (k.metalness ?? 0) * (mm ? read(mm, cu, cv)[2] / 255 : 1));
+      if (painted) { t.r = .28; t.m = .1; } T.push(t);
+    }
+  });
+  // 2. metros, centro na origem, rodas no chão
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const t of T) for (let i = 0; i < 9; i++) { lo[i % 3] = Math.min(lo[i % 3], t.p[i]); hi[i % 3] = Math.max(hi[i % 3], t.p[i]); }
+  const k = o.len / (hi[2] - lo[2]), off = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]; for (const t of T) for (let i = 0; i < 9; i++) t.p[i] = (t.p[i] - off[i % 3]) * k;
+  const size = [0, 1, 2].map(i => (hi[i] - lo[i]) * k);
+  // 3. rodas: pedaços soltos, redondos vistos de lado e encostados no chão
+  const up = T.map((_, i) => i), find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map(); T.forEach((t, i) => { for (let j = 0; j < 3; j++) { const q = t.p.slice(j * 3, j * 3 + 3).map(x => Math.round(x * 1500)).join(); at.has(q) ? up[find(i)] = find(at.get(q)) : at.set(q, i); } });
+  const parts = new Map(); T.forEach((t, i) => { const r = find(i), b = parts.get(r) ?? (parts.set(r, { lo: [9, 9, 9], hi: [-9, -9, -9], t: [] }), parts.get(r)); b.t.push(t); for (let j = 0; j < 9; j++) { b.lo[j % 3] = Math.min(b.lo[j % 3], t.p[j]); b.hi[j % 3] = Math.max(b.hi[j % 3], t.p[j]); } });
+  const bike = o.len < 2.5, wheels = []; for (const b of parts.values()) { const dy = b.hi[1] - b.lo[1], dz = b.hi[2] - b.lo[2]; if (dy > .42 && dy < .95 && Math.abs(dy - dz) < .09 * dy && b.lo[1] < .07 && b.hi[0] - b.lo[0] < .5 && !wheels.some(w => Math.abs(w.z - (b.lo[2] + b.hi[2]) / 2) < .1 && Math.abs(w.x - (b.lo[0] + b.hi[0]) / 2) < .25)) wheels.push({ x: (b.lo[0] + b.hi[0]) / 2, y: (b.lo[1] + b.hi[1]) / 2, z: (b.lo[2] + b.hi[2]) / 2, r: dy / 2, w: Math.max(.12, (b.hi[0] - b.lo[0]) / 2), t: b.t }); }
+  for (const b of parts.values()) { const i = wheels.findIndex(w => [b.lo, b.hi].every(q => Math.hypot(q[1] - w.y, q[2] - w.z) < w.r * 1.45 && Math.abs(q[1] - w.y) < w.r * 1.03 && Math.abs(q[2] - w.z) < w.r * 1.03 && Math.abs(q[0] - w.x) < w.w + .12)); if (i >= 0) for (const t of b.t) t.wheel = i + 1; }
+  // rodas esterçadas ou tortas no original: endireita, senão bamboleiam ao girar. Eixo = direção em que o pneu é mais fino (inércia ponderada pela área)
+  const tilts = wheels.map((w, k) => {
+    const C = [0, 0, 0, 0, 0, 0], tri = w.t.map(t => { const e = [0, 1, 2].map(j => t.p[3 + j] - t.p[j]), f = [0, 1, 2].map(j => t.p[6 + j] - t.p[j]); return { m: [0, 1, 2].map(j => (t.p[j] + t.p[3 + j] + t.p[6 + j]) / 3), a: Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) }; }), sum = tri.reduce((s, t) => s + t.a, 0), mid = [0, 1, 2].map(j => tri.reduce((s, t) => s + t.m[j] * t.a, 0) / sum);
+    for (const { m, a } of tri) { const [x, y, z] = m.map((q, j) => q - mid[j]); [x * x, x * y, x * z, y * y, y * z, z * z].forEach((q, j) => C[j] += q * a / sum); }
+    const inv = new THREE.Matrix3().set(C[0], C[1], C[2], C[1], C[3], C[4], C[2], C[4], C[5]).invert(), axis = new THREE.Vector3(1, 0, 0); for (let i = 0; i < 60; i++) axis.applyMatrix3(inv).normalize(); if (axis.x < 0) axis.negate(); // potência inversa: converge para o menor
+    const q = new THREE.Quaternion().setFromUnitVectors(axis, new THREE.Vector3(1, 0, 0)), o = new THREE.Vector3(w.x, w.y, w.z), angle = Math.acos(Math.min(1, axis.x)) * 180 / Math.PI; if (angle < .3 || angle > 40) return angle.toFixed(1);
+    const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const t of T) if (t.wheel === k + 1) for (let j = 0; j < 3; j++) { v.fromArray(t.p, j * 3).sub(o).applyQuaternion(q).add(o).toArray(t.p, j * 3); v.fromArray(t.n, j * 3).applyQuaternion(q).toArray(t.n, j * 3); }
+    for (const t of w.t) for (let j = 0; j < 9; j++) { lo[j % 3] = Math.min(lo[j % 3], t.p[j]); hi[j % 3] = Math.max(hi[j % 3], t.p[j]); } w.y = (lo[1] + hi[1]) / 2; w.z = (lo[2] + hi[2]) / 2; return angle.toFixed(1);
+  });
+  if (o.hub) { // roda antiga de aço com calota, no lugar da original: a dela se desmancha ao simplificar
+    for (let i = T.length - 1; i >= 0; i--) if (T[i].wheel) T.splice(i, 1);
+    wheels.forEach((w, k) => { const R = w.y, h = .095, s = Math.sign(w.x), Q = (list, c, r, m) => { // [raio, para fora]
+      const g = new THREE.LatheGeometry(list.map(([a, b]) => new THREE.Vector2(a * R, b * h)), 36).rotateZ(-Math.PI / 2 * s).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i += 3) { const t = { p: [], n: [], u: [0, 0, 0, 0, 0, 0], slot: -1, paint: 0, c, glass: false, r, m, wheel: k + 1 }; for (let j = 0; j < 3; j++) { t.p.push(w.x + P.getX(i + j), w.y + P.getY(i + j), w.z + P.getZ(i + j)); t.n.push(N.getX(i + j), N.getY(i + j), N.getZ(i + j)); } T.push(t); } };
+      Q([[0, -.75], [.6, -.8], [.68, -.95], [.86, -1], [.96, -.85], [1, -.6], [1, .6], [.96, .85], [.86, 1], [.68, .95], [.65, .8]], [.012, .012, .013], .9, 0); Q([[.67, .86], [.64, .9], [.6, .4], [.42, .32], [.36, .55]], [.62, .6, .55], .45, 0); Q([[.4, .5], [.36, .68], [.26, .92], [.13, 1.04], [0, 1.08]], [.75, .75, .76], .16, 1); });
+  }
+  // 4. só o que se vê de fora, com cada face virada para quem olha
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(T.length * 9), tid = new Float32Array(T.length * 9); T.forEach((t, i) => { pos.set(t.p, i * 9); for (let j = 0; j < 3; j++) tid.set([(i + 1 & 255) / 255, (i + 1 >> 8 & 255) / 255, (i + 1 >> 16) / 255], i * 9 + j * 3); });
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('tid', new THREE.BufferAttribute(tid, 3)); const sc = new THREE.Scene(), ms = new THREE.Mesh(g, idMat); ms.frustumCulled = false; sc.add(ms);
+  const wheelOnly = T.flatMap((t, i) => t.wheel ? [i * 3, i * 3 + 1, i * 3 + 2] : []); // as rodas giram: contam também sozinhas, sem o para-lama na frente
+  const F = new Uint32Array(T.length), K = new Uint32Array(T.length), rad = Math.hypot(...size) / 2, cam = new THREE.OrthographicCamera(-rad, rad, rad, -rad, .1, 20); R.setClearColor(0, 0);
+  for (const only of [null, wheelOnly]) { if (only && !only.length) continue; g.setIndex(only); for (const el of [-.12, .12, .45, .9, 1.45]) for (let a = 0; a < (el > 1.4 ? 1 : 12); a++) { const y = a * Math.PI / 6 + el; cam.position.set(Math.cos(el) * Math.sin(y) * 8, size[1] / 2 + Math.sin(el) * 8, Math.cos(el) * Math.cos(y) * 8); cam.lookAt(0, size[1] / 2, 0); R.setRenderTarget(target); R.clear(); R.render(sc, cam); R.readRenderTargetPixels(target, 0, 0, N, N, px); for (let i = 0; i < px.length; i += 4) if (px[i + 3]) { const q = px[i] + px[i + 1] * 256 + px[i + 2] * 65536 - 1; if (q < T.length) (px[i + 3] > 200 ? F : K)[q]++; } } }
+  const seen = T.filter((t, i) => { if (F[i] + K[i] < 3) return false; if (K[i] > F[i]) { t.p = [...t.p.slice(0, 3), ...t.p.slice(6, 9), ...t.p.slice(3, 6)]; t.n = [...t.n.slice(0, 3), ...t.n.slice(6, 9), ...t.n.slice(3, 6)]; t.u = [...t.u.slice(0, 2), ...t.u.slice(4, 6), ...t.u.slice(2, 4)]; }
+    const e = [0, 1, 2].map(j => t.p[3 + j] - t.p[j]), f = [0, 1, 2].map(j => t.p[6 + j] - t.p[j]), c = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...c) || 1; for (let j = 0; j < 3; j++) { const s = c[0] * t.n[j * 3] + c[1] * t.n[j * 3 + 1] + c[2] * t.n[j * 3 + 2]; if (s < 0) for (let q = 0; q < 3; q++) t.n[j * 3 + q] *= -1; if (Math.abs(s) < .05 * l) for (let q = 0; q < 3; q++) t.n[j * 3 + q] = c[q] / l; } return true; });
+  // 5. uma textura só: cor à esquerda (2/3), máscara de pintura à direita (1/3)
+  let image = null; const used = [...new Set(seen.map(t => t.slot).filter(s => s >= 0))]; if (used.length) {
+    const n = Math.ceil(Math.sqrt(used.length)), A = bike ? 512 : 1024, cell = Math.floor(A / n), c = document.createElement('canvas'); c.width = A * 1.5; c.height = A; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, A);
+    used.forEach((s, i) => {
+      const { map, name: mat } = maps[s], q = document.createElement('canvas'); q.width = q.height = cell; const y = q.getContext('2d', { willReadFrequently: true }), full = document.createElement('canvas'); full.width = map.w; full.height = map.h; const id = new ImageData(new Uint8ClampedArray(map.d), map.w, map.h); for (let j = 0; j < id.data.length; j += 4) id.data[j + 3] = 255; full.getContext('2d').putImageData(id, 0, 0); y.imageSmoothingQuality = 'high'; y.drawImage(full, 0, 0, cell, cell);
+      const im = y.getImageData(0, 0, cell, cell), mk = new ImageData(cell, cell); for (let j = 3; j < mk.data.length; j += 4) mk.data[j] = 255;
+      if (Array.isArray(o.paint) && mat.startsWith(o.paint[0])) { const ref = new THREE.Color(o.paint[1]), h = {}; ref.getHSL(h, THREE.SRGBColorSpace); const cc = new THREE.Color(), hh = {}; for (let j = 0; j < im.data.length; j += 4) { cc.setRGB(im.data[j] / 255, im.data[j + 1] / 255, im.data[j + 2] / 255, THREE.SRGBColorSpace).getHSL(hh, THREE.SRGBColorSpace); let dh = Math.abs(hh.h - h.h); dh = Math.min(dh, 1 - dh); const w = Math.min(1, Math.max(0, (.085 - dh) / .035)) * Math.min(1, Math.max(0, (hh.s - .2) / .14)) * Math.min(1, Math.max(0, (hh.l - .1) / .08)); const grey = Math.min(255, 235 * Math.pow(hh.l / h.l, .8)); for (let e = 0; e < 3; e++) { im.data[j + e] = im.data[j + e] * (1 - w) + grey * w; mk.data[j + e] = 255 * w; } } }
+      y.putImageData(im, 0, 0); const X = i % n * cell, Y = (i / n | 0) * cell; x.drawImage(q, X, Y); y.putImageData(mk, 0, 0); x.drawImage(q, A + X / 2, Y, cell / 2, cell);
+      for (const t of seen) if (t.slot === s) { t.done = true; for (let j = 0; j < 3; j++) { t.u[j * 2] = (X + 2 + t.u[j * 2] * (cell - 4)) / A; t.u[j * 2 + 1] = (Y + 2 + t.u[j * 2 + 1] * (cell - 4)) / A; } }
+    });
+    image = await new Promise(r => c.toBlob(r, 'image/webp', .82));
+  }
+  // 6. vértices soldados e as duas versões
+  const key = new Map(), V = { p: [], n: [], u: [], c: [], m: [] }, idx = []; for (const t of seen) for (let j = 0; j < 3; j++) {
+    const p = t.p.slice(j * 3, j * 3 + 3), n = t.n.slice(j * 3, j * 3 + 3), u = t.done ? t.u.slice(j * 2, j * 2 + 2) : [0, 0], c = [...t.c.map(q => Math.round(Math.sqrt(Math.min(1, Math.max(0, q))) * 255)), t.paint * 255], m = [Math.round(t.r * 255), Math.round(t.m * 255), t.wheel ?? 0, t.done ? 255 : 0], s = [...p.map(q => Math.round(q * 2000)), ...n.map(q => Math.round(q * 6)), ...u.map(q => Math.round(q * 1024)), ...c, ...m.slice(1), Math.round(m[0] / 32)].join();
+    let i = key.get(s); if (i === undefined) { i = key.size; key.set(s, i); V.p.push(...p); V.n.push(...n); V.u.push(...u); V.c.push(...c); V.m.push(...m); } idx.push(i);
+  }
+  const P32 = new Float32Array(V.p), I32 = new Uint32Array(idx), cnt = key.size, attr = new Float32Array(cnt * 5); for (let i = 0; i < cnt; i++) attr.set([V.n[i * 3], V.n[i * 3 + 1], V.n[i * 3 + 2], V.u[i * 2], V.u[i * 2 + 1]], i * 5);
+  const lock = Uint8Array.from({ length: cnt }, (_, i) => +(V.m[i * 4 + 2] > 0)); // de perto, a roda refeita fica redonda como foi desenhada
+  const lods = [bike ? NEAR * .8 : NEAR, bike ? 800 : FAR].map((want, l) => { let [q] = S.simplifyWithAttributes(I32, P32, 3, attr, 5, l ? [.1, .1, .1, .3, .3] : [.4, .4, .4, .8, .8], o.hub && !l ? lock : null, Math.min(I32.length, want * 3), l ? o.far ?? .02 : .012, l ? ['Prune'] : []); return q; }); // longe: até 8 cm de erro; mais que isso come rodas e embaralha a textura
+  const out = lods.map(q => { const re = new Map(), ix = new Uint16Array(q.length); q.forEach((i, j) => { if (!re.has(i)) re.set(i, re.size); ix[j] = re.get(i); }); if (re.size > 65535) throw new Error('vértices demais'); const ids = [...re.keys()], n = ids.length, f = (C, w, a, fn) => { const r = new C(n * w); ids.forEach((i, j) => { for (let e = 0; e < w; e++) r[j * w + e] = fn(a[i * w + e]); }); return r; };
+    return { n, tris: q.length / 3, arrays: [f(Int16Array, 3, V.p, x => Math.round(x * 8000)), f(Int8Array, 3, V.n, x => Math.round(x * 127)), f(Uint16Array, 2, V.u, x => Math.round(x * 65535)), f(Uint8Array, 4, V.c, x => x), f(Uint8Array, 4, V.m, x => x), ix] }; });
+  log(`${name}: ${T.length} -> visíveis ${seen.length} -> ${out.map(q => q.tris).join(' / ')} triângulos; ${size.map(q => q.toFixed(2))} m; tortas ${tilts} graus; rodas ${wheels.map(w => [w.x, w.y, w.z].map(q => q.toFixed(2)).join(' ')).join(' | ')}; textura ${image ? (image.size >> 10) + ' kB' : 'não'}`);
+  return { name, size: size.map(q => +q.toFixed(3)), wheels: wheels.map(w => [+w.y.toFixed(3), +w.z.toFixed(3)]), out, image };
+}
+const put = (f, b) => fetch('out/' + f, { method: 'PUT', body: b });
+await S.ready; const head = {}, chunks = []; let at = 0; window.models = {};
+for (const [name, o] of Object.entries(LIST)) try {
+  const m = await convert(name, o), lod = m.out.map(q => ({ n: q.n, i: q.tris * 3, at: q.arrays.map(a => { const pad = (4 - at % 4) % 4; if (pad) { chunks.push(new Uint8Array(pad)); at += pad; } const w = at; chunks.push(a); at += a.byteLength; return w; }) }));
+  head[name] = { size: m.size, wheels: m.wheels, map: !!m.image, lod }; if (m.image) await put(`veiculo_${name}.webp`, m.image);
+} catch (e) { log(`${name}: ERRO ${e.stack}`); }
+await put('veiculos.bin', new Blob(chunks)); await put('veiculos.json', JSON.stringify(head)); log(`total ${(at / 1024).toFixed(0)} kB`); window.ready = true;
+</script>

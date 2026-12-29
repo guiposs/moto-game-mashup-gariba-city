@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moto Garibaldi</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>🏍️</text></svg>">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#a9ddf3;font-family:ui-rounded,"SF Pro Rounded",Nunito,"Trebuchet MS",sans-serif;color:#24303a}
+  canvas{display:block}
+  .hud{position:fixed;pointer-events:none}
+  #street{top:20px;left:20px;background:#17479e;color:#fff;border:3px solid #fff;border-radius:10px;padding:8px 18px;font-weight:700;font-size:20px;box-shadow:0 3px 0 #0003}
+  #found{top:80px;left:20px;background:#fffdf6;border-radius:10px;padding:6px 14px;font-weight:700;font-size:15px}
+  #live{top:118px;left:20px;background:#fffdf6;border-radius:10px;padding:6px 14px;font-weight:700;font-size:15px}
+  #live.on::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#d9402b;margin-right:8px;vertical-align:1px}
+  #speed{right:24px;bottom:24px;text-align:right;color:#fff;text-shadow:0 2px 0 #24303a,0 0 10px #24303a88;font-weight:800;font-size:68px;line-height:.9;font-variant-numeric:tabular-nums}
+  #speed small{display:block;font-size:17px}
+  #mini{left:20px;bottom:36px;width:190px;height:190px;border-radius:50%;border:5px solid #fffdf6;box-shadow:0 3px 0 #0003}
+  #toast{top:18%;left:50%;transform:translate(-50%,-12px);background:#fffdf6;border-radius:14px;padding:12px 26px;font-weight:800;font-size:25px;text-align:center;opacity:0;transition:.3s;box-shadow:0 4px 0 #0003}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  #toast small{display:block;font-size:14px;font-weight:600;color:#a03a28}
+  #help{top:20px;right:20px;background:#fffdf6e8;border-radius:10px;padding:10px 16px;font-size:14px;line-height:1.7}
+  #help b{display:inline-block;min-width:92px}
+  #credit{left:8px;bottom:6px;font-size:11px;pointer-events:auto;color:#24303a}
+  #credit a{color:inherit}
+  #load{inset:0;display:grid;place-items:center;background:#a9ddf3;font-size:24px;font-weight:700;text-align:center;padding:24px}
+  @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<div id="street" class="hud"></div>
+<div id="found" class="hud"></div>
+<div id="live" class="hud"></div>
+<div id="help" class="hud"><b>W A S D / setas</b> pilotar<br><b>Espaço</b> freio traseiro<br><b>Espaço + curva</b> derrapar<br><b>C</b> câmera (3ª: do piloto)<br><b>Q / E</b> olhar para os lados<br><b>R</b> voltar à rua<br><b>N</b> hora: agora, dia, tarde, noite<br><b>T</b> clima: agora, sol, chuva…<br><b>M</b> som<br><b>H</b> esconder ajuda</div>
+<canvas id="mini" class="hud" width="380" height="380" aria-hidden="true"></canvas>
+<div id="speed" class="hud"><span>0</span><small>km/h · <b id="gear">aperte uma tecla para ligar</b></small></div>
+<div id="toast" class="hud" role="status"></div>
+<div id="credit" class="hud">Mapa © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Relevo: SRTM/NASA · Clima: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0) · Som da moto: dklon, <a href="https://opengameart.org/content/engines-startup-idle-rev">OpenGameArt</a> (CC BY-SA 3.0) · Pneu: Joseph Sardin, BigSoundBank · Pessoas: Microsoft Rocketbox (MIT) · Veículos: <a href="./assets/veiculos_LICENSE.md">14 modelos do Sketchfab</a> (CC BY 4.0, modificados)</div>
+<div id="load" class="hud">Montando Garibaldi…</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

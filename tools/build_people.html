@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>Conversor de pedestres</title>
+<!-- Avatares do Microsoft Rocketbox (MIT) -> assets/pessoa_*.glb e pessoa_*.webp, com o mesmo esqueleto de 20 ossos do piloto (ver build_rider.mjs).
+     Uso: igual ao build_vehicles.html, mais ex/ (exemplos r188 do Three.js: loaders/{FBX,TGA}Loader, curves/NURBS*, libs/fflate, exporters/GLTFExporter) e
+     ppl/<avatar>.fbx, .body.tga, .head.tga, .opacity.tga (de Assets/Avatars/Adults/<avatar>). -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script><body style="background:#222;color:#fff;font:14px sans-serif"><pre id=log></pre>
+<script type="module">
+import * as T from 'three'; import { FBXLoader } from './ex/loaders/FBXLoader.js'; import { TGALoader } from './ex/loaders/TGALoader.js'; import { GLTFExporter } from './ex/exporters/GLTFExporter.js'; import { mergeVertices } from './vendor/BufferGeometryUtils.js';
+const LIST = ['Female_Adult_01', 'Female_Adult_08', 'Female_Adult_09', 'Female_Adult_17', 'Male_Adult_01', 'Male_Adult_03', 'Male_Adult_06', 'Male_Adult_08', 'Male_Adult_14', 'Male_Adult_16'];
+const SCALE = .01, CURL = [18, 28, 18], V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), log = t => { document.getElementById('log').textContent += t + '\n'; }, put = (f, b) => fetch('out/' + f, { method: 'PUT', body: b });
+const quiet = new T.LoadingManager(); quiet.setURLModifier(u => /\.(fbx)$/.test(u) ? u : 'data:image/gif;base64,R0lGODlhAQABAAAAACw=');
+async function convert(name, no) {
+  const fbx = await new FBXLoader(quiet).loadAsync(`./ppl/${name}.fbx`); fbx.updateMatrixWorld(true); let src; fbx.traverse(o => { if (o.isSkinnedMesh && (!src || o.geometry.attributes.position.count > src.geometry.attributes.position.count)) src = o; });
+  const B = n => fbx.getObjectByName('Bip01_' + n), P = n => B(n).getWorldPosition(V()), palm = {};
+  for (const S of ['L', 'R']) {
+    const d = P(S + '_Finger2').sub(P(S + '_Hand')).normalize(), row = P(S + '_Finger4').sub(P(S + '_Finger1')).normalize(); let p = d.clone().cross(row).normalize(); if (p.x * (S === 'L' ? 1 : -1) > 0) p.negate(); palm[S] = { d, row, p };
+    const axis = d.clone().cross(p).normalize(), turn = (n, k, a) => { const b = B(n); if (!b) return; const q = new T.Quaternion().setFromAxisAngle(k, a * Math.PI / 180), w = b.getWorldQuaternion(new T.Quaternion()); b.quaternion.copy(b.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q.multiply(w))); b.updateMatrixWorld(true); };
+    for (const f of [1, 2, 3, 4]) CURL.forEach((a, j) => turn(`${S}_Finger${f}${j || ''}`, axis, a)); // mão solta
+  }
+  fbx.updateMatrixWorld(true); src.skeleton.update();
+  const rest = {}, parent = {}, frame = (x, y) => { y = y.clone().normalize(); x = x.clone().addScaledVector(y, -x.dot(y)).normalize(); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, x.clone().cross(y))); };
+  const bone = (n, up, from, q = new T.Quaternion()) => { rest[n] = { p: P(from).multiplyScalar(SCALE), q }; parent[n] = up; };
+  bone('hips', null, 'Pelvis'); bone('spine', 'hips', 'Spine'); bone('waist', 'spine', 'Spine1'); bone('chest', 'waist', 'Spine2'); bone('neck', 'chest', 'Neck'); bone('head', 'neck', 'Head');
+  for (const [S, s] of [['L', 1], ['R', -1]]) {
+    const up = (a, b) => P(`${S}_${a}`).sub(P(`${S}_${b}`)).normalize(), a = up('UpperArm', 'Forearm'), f = up('Forearm', 'Hand'), bend = f.clone().cross(a); if (bend.x < 0) bend.negate();
+    bone('clav' + S, 'chest', S + '_Clavicle'); bone('arm' + S, 'clav' + S, S + '_UpperArm', frame(bend, a)); bone('fore' + S, 'arm' + S, S + '_Forearm', frame(bend, f)); bone('hand' + S, 'fore' + S, S + '_Hand', frame(palm[S].row.clone().multiplyScalar(s), palm[S].d.clone().negate()));
+    bone('thigh' + S, 'hips', S + '_Thigh', frame(V(1), up('Thigh', 'Calf'))); bone('shin' + S, 'thigh' + S, S + '_Calf', frame(V(1), up('Calf', 'Foot'))); bone('foot' + S, 'shin' + S, S + '_Foot', new T.Quaternion().setFromUnitVectors(V(0, 0, 1), up('Toe0', 'Foot').setY(0).normalize()));
+  }
+  const names = Object.keys(rest), bones = Object.fromEntries(names.map(n => [n, Object.assign(new T.Bone(), { name: n })]));
+  for (const n of names) { const b = bones[n], r = rest[n], u = rest[parent[n]]; b.position.copy(r.p); b.quaternion.copy(r.q); if (u) { const i = u.q.clone().invert(); b.position.sub(u.p).applyQuaternion(i); b.quaternion.premultiply(i); bones[parent[n]].add(b); } }
+  const MAP = { Pelvis: 'hips', Spine: 'spine', Spine1: 'waist', Spine2: 'chest', Neck: 'neck', Head: 'head', Clavicle: 'clav', UpperArm: 'arm', Forearm: 'fore', Hand: 'hand', Thigh: 'thigh', Calf: 'shin', Foot: 'foot' };
+  const target = b => { for (let q = b; q; q = q.parent) { const [, S, n] = q.name.match(/^Bip01_(?:([LR])_)?(\w+)$/) ?? []; if (MAP[n]) return names.indexOf(MAP[n] + (S ?? '')); } return 0; }, to = src.skeleton.bones.map(target);
+  const g = src.geometry, A = g.attributes, n = A.position.count, pos = [], idx = [], wts = [], uv = [], p = V(), mats = [src.material].flat(), kind = m => /opac/i.test(m.name) ? 2 : /head/i.test(m.name) ? 1 : 0;
+  const cell = [[0, 0, 512, 512], [512, 0, 256, 256], [512, 256, 256, 256]], slot = new Uint8Array(n); for (const { start, count, materialIndex } of g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }]) slot.fill(kind(mats[materialIndex]), start, start + count);
+  for (let i = 0; i < n; i++) {
+    src.getVertexPosition(i, p).applyMatrix4(src.matrixWorld).multiplyScalar(SCALE); pos.push(p.x, p.y, p.z); const w = {}; for (let k = 0; k < 4; k++) { const v = A.skinWeight.getComponent(i, k); if (v) { const t = to[A.skinIndex.getComponent(i, k)]; w[t] = (w[t] ?? 0) + v; } }
+    const top = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((a, q) => a + q[1], 0); for (let k = 0; k < 4; k++) { idx.push(+(top[k]?.[0] ?? 0)); wts.push((top[k]?.[1] ?? 0) / sum); }
+    const c = cell[slot[i]], u = Math.min(.998, Math.max(.002, A.uv.getX(i))), v = Math.min(.998, Math.max(.002, 1 - A.uv.getY(i))); uv.push((c[0] + u * c[2]) / 768, (c[1] + v * c[3]) / 512);
+  }
+  const nor = new Float32Array(n * 3), sum = new Map(), key = i => pos.slice(i * 3, i * 3 + 3).map(v => Math.round(v * 2e4)).join(); // normais suaves por posição
+  for (let i = 0; i < n; i += 3) { const [a, b, c] = [0, 1, 2].map(k => V(...pos.slice((i + k) * 3, (i + k) * 3 + 3))), f = b.sub(a).cross(c.sub(a)); for (let k = 0; k < 3; k++) { const q = key(i + k); sum.set(q, (sum.get(q) ?? V()).add(f)); } }
+  for (let i = 0; i < n; i++) sum.get(key(i)).clone().normalize().toArray(nor, i * 3);
+  let q = new T.BufferGeometry(); for (const [k, C, a, s] of [['position', Float32Array, pos, 3], ['normal', Float32Array, nor, 3], ['uv', Float32Array, uv, 2], ['skinIndex', Uint8Array, idx, 4], ['skinWeight', Float32Array, wts, 4]]) q.setAttribute(k, new T.BufferAttribute(new C(a), s)); q = mergeVertices(q, 1e-5);
+  const scene = new T.Scene(), root = new T.Group(); root.name = 'Pessoa'; scene.add(root); root.add(bones.hips); scene.updateMatrixWorld(true); const m = new T.SkinnedMesh(q, new T.MeshStandardMaterial({ name: 'pessoa' })); m.name = 'corpo'; root.add(m); m.bind(new T.Skeleton(names.map(q => bones[q])), new T.Matrix4());
+  await put(`pessoa_${no}.glb`, await new GLTFExporter().parseAsync(scene, { binary: true }));
+  const c = document.createElement('canvas'); c.width = 768; c.height = 512; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  for (const [k, f] of ['body', 'head', 'opacity'].entries()) { if (!mats.some(m => kind(m) === k)) continue; const d = await new Promise((r, e) => new TGALoader().load(`./ppl/${name}.${f}.tga`, t => r(t.image), undefined, () => r(null))); if (!d) { log(name + ' sem ' + f); continue; } const s = document.createElement('canvas'); s.width = d.width; s.height = d.height; const id = new ImageData(new Uint8ClampedArray(d.data.buffer ?? d.data), d.width, d.height); s.getContext('2d').putImageData(id, 0, 0); x.drawImage(s, ...cell[k]); }
+  await put(`pessoa_${no}.webp`, await new Promise(r => c.toBlob(r, 'image/webp', .84)));
+  let hi = 0; for (let i = 1; i < pos.length; i += 3) hi = Math.max(hi, pos[i]); log(`${no} ${name}: ${n / 3} triângulos, ${hi.toFixed(2)} m, materiais ${mats.map(m => m.name)}`); window.shots ??= []; window.shots.push(root);
+}
+await Promise.all(LIST.map((q, i) => convert(q, i).catch(e => log(q + ' ERRO ' + e.stack)))); window.ready = true;
+</script>

@@ -5,8 +5,9 @@ import { planAvenue, parkCars, footway, outline, HALF } from '../src/avenue.js';
 import { createTraffic, createWalkers } from '../src/traffic.js';
 import { alignLots, clearMill, clearPosto, widenAvenue } from '../src/lots.js';
 import { roadFinder, collider, inside } from '../src/geo.js';
+import { tracaRua } from '../src/rua.js';
 
-const map = JSON.parse(readFileSync(new URL('../data/map.json', import.meta.url))); clearMill(map); clearPosto(map); widenAvenue(map, 'Avenida Independência'); alignLots(map);
+const map = JSON.parse(readFileSync(new URL('../data/map.json', import.meta.url))); clearMill(map); clearPosto(map); widenAvenue(map, 'Avenida Independência'); tracaRua(map); alignLots(map);
 let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, nearRoad = roadFinder(map.roads), plan = planAvenue(map, nearRoad), other = r => r.n !== 'Avenida Independência';
 const step = Math.max(...plan.path.slice(1).map((q, i) => Math.hypot(q[0] - plan.path[i][0], q[1] - plan.path[i][1]))); assert.ok(step < 1.3, 'caminho com salto de ' + step);
 console.log(`caminho ${plan.len} m; lados ${plan.sides}; ${plan.corners.length} esquinas; faixas em x = ${plan.crossings.map(k => k.A[0] | 0).sort((a, b) => a - b)}`);

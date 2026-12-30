@@ -5,6 +5,7 @@ import { fly, bumps, climb, thrust, AIR } from '../src/air.js';
 import { heightFn } from '../src/geo.js';
 import { gradeYard } from '../src/patio.js';
 import { gradeRoads } from '../src/grade.js';
+import { axis, nivelaRua, tracaRua } from '../src/rua.js';
 /** Percorre os pontos p; v fixa ou, sem ela, acelerando tudo desde parada. */
 function ride(H, p, dt, fixed) {
   const s = { free: NaN, vy: 0, air: 0, hop: false }, jumps = []; let v = fixed ?? 1, j = null, top = 0;
@@ -26,7 +27,7 @@ for (const dt of [1 / 120, 1 / 60, 1 / 30]) {
 { // contra a parede numa ladeira: sem avançar, o chão não lança a moto, por mais que ela acelere
   const s = { free: NaN, vy: 0, air: 0, hop: false }, H = x => x * .3; for (let i = 0; i < 300; i++) { fly(s, { ground: H(50), rate: climb(H, 50, 0, 1, 0, i ? 0 : 25), dt: 1 / 60 }); } assert.equal(s.air, 0, 'bola na parede');
 }
-const m = JSON.parse(readFileSync(new URL('../data/map.json', import.meta.url))), yard = gradeYard(m); gradeRoads(m, yard, 'Avenida Independência'); const H = heightFn(m), all = [];
+const m = JSON.parse(readFileSync(new URL('../data/map.json', import.meta.url))), yard = gradeYard(m); tracaRua(m); gradeRoads(m, yard, 'Avenida Independência'); nivelaRua(m, axis(m)); const H = heightFn(m), all = [];
 for (const r of m.roads) for (const p of [r.p, [...r.p].reverse()]) { const q = ride(H, p, 1 / 120); for (const j of q.jumps) all.push({ rua: r.n, ...j }); if (r.n === 'Rua General Canabarro') console.log(r.n, p === r.p ? 'descendo' : 'subindo', q.top.toFixed(0) + ' km/h, saltos (m):', q.jumps.filter(j => j.peak > .1).map(j => +j.peak.toFixed(2))); }
 all.sort((a, b) => b.peak - a.peak); console.log(`${all.filter(j => j.peak > .1).length} saltos; maiores:`); for (const j of all.slice(0, 5)) console.log(`  ${j.peak.toFixed(2)} m, ${j.time.toFixed(2)} s, a ${j.kmh.toFixed(0)} km/h, ${j.rua ?? 'rua sem nome'}`);
 assert.ok(all[0].peak < 1.2 && all[0].peak > .4, 'salto fora da realidade, ou nenhum');

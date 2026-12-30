@@ -5,6 +5,7 @@ import { palette } from './sky.js';
 import { DAY, LAMPS } from './night.js';
 import { GLOW } from './glow.js';
 import { WET, RAIN } from './wet.js';
+import { acende } from './texturas.js';
 
 const EVERY = 10 * 60e3, RETRY = 2 * 60e3, EASE = 2.5; // ms entre consultas do clima (e após falha); s para o tempo mudar na tela
 const S = THREE.MathUtils.smoothstep, L = THREE.MathUtils.lerp, clock = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: PLACE.zone });
@@ -32,7 +33,7 @@ export function createLive({ scene, sky, sun, hemi, world, volume, bike, birds, 
     const g = (shade[0] + shade[1] + shade[2]) / 3 * .45 + (lit[0] + lit[1] + lit[2]) / 3 * .24, grey = c.setRGB(g * .95, g, g * 1.07).multiplyScalar(gloom); scene.fog.color.setRGB(...horizon).multiplyScalar(.72).lerp(grey, Math.max(deck, now.fog * .7)); u.uFogC.value.copy(scene.fog.color);
     scene.fog.near = L(L(200, 40, now.rain), 1, now.fog); scene.fog.far = L(L(1900, 800, now.rain), 110, now.fog); fogV.set(scene.fog.near, scene.fog.far);
     scene.environmentIntensity = L(1, .32, day); DAY.value = L(.12, 1, S(e, -8, 10)) * (1 - .2 * deck); const lamps = 1 - S(e, -3, 3), dim = 1 - (1 - lamps) * (1 - .35 * deck);
-    GLOW.value = 1 + dim; LAMPS.value = .42 * lamps; world.scatter.value = volume.strength.value = direct;
+    GLOW.value = 1 + dim; LAMPS.value = .42 * lamps; acende(lamps, dim); world.scatter.value = volume.strength.value = direct;
     bike.dash.light(L(.8, .25, day)); bike.lamp.intensity = 55 * lamps + 12 * Math.max(now.rain, now.fog, 0) * (1 - lamps); birds.mesh.visible = e > -3 && now.rain < .2 && now.fog < .5;
     WET.value = now.wet < .02 ? 0 : now.wet; RAIN.value = now.rain;
     const live = hour === 'real' && weather === 'real' && !failed && real, w = goal(); show([clock.format(at), w.temp !== null && w.temp + ' °C', weather === 'real' && !real ? failed ? 'clima indisponível' : 'buscando o clima…' : w.label].filter(Boolean).join(' · '), !!live);

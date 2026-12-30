@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gariba City: Rua Buarque de Macedo</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+:root{--placa:#17479e;--papel:#f4eeda;--tinta:#2a211a;--telha:#b4532f;--ouro:#e3b341}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#b9cbd6;font-family:"Trebuchet MS","Segoe UI",sans-serif;color:var(--tinta);user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.placa{background:var(--placa);color:#fff;border:3px solid #fff;outline:2px solid var(--placa);border-radius:5px;font-weight:700;letter-spacing:.02em}
+#hud>*{position:fixed}
+#onde{left:18px;top:18px;padding:7px 14px;font-size:15px;line-height:1.25}#onde b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+#missao{left:50%;top:18px;transform:translateX(-50%);width:min(440px,46vw);background:var(--papel);border-bottom:4px solid var(--telha);border-radius:6px;padding:10px 16px;text-align:center;font-size:15px;line-height:1.35}
+#missao strong{display:block;font-size:18px}
+#rel{display:flex;gap:18px;justify-content:center;margin-top:5px;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+#rel .curto{color:#b3261e}
+#pontos{right:18px;top:18px;background:var(--papel);border-radius:6px;padding:8px 14px;text-align:right;font-size:13px}#pontos b{font-size:24px;display:block;font-variant-numeric:tabular-nums}
+#mapa{right:18px;bottom:18px;width:190px;height:190px;border-radius:8px;border:3px solid var(--papel);background:#d9d3bf}
+#vel{left:18px;bottom:18px;background:var(--papel);border-radius:6px;padding:8px 14px;font-size:13px}#vel b{font-size:26px;font-variant-numeric:tabular-nums}
+#dica{left:50%;bottom:24px;transform:translateX(-50%);background:rgba(42,33,26,.86);color:#fff;border-radius:6px;padding:8px 14px;font-size:14px;max-width:60vw;text-align:center;opacity:0;transition:opacity .25s}
+#ficha{left:18px;top:50%;transform:translateY(-50%);width:min(300px,34vw);background:var(--papel);border-left:6px solid var(--placa);border-radius:4px;padding:14px 16px;font-size:14.5px;line-height:1.45;opacity:0;transition:opacity .3s;pointer-events:none}#ficha h3{margin:0 0 5px;font-size:18px}
+.tela{position:fixed;inset:0;display:flex;align-items:center;justify-content:flex-start;padding:5vw;background:linear-gradient(90deg,rgba(28,20,14,.82),rgba(28,20,14,.25) 70%,transparent);z-index:5}
+.tela[hidden]{display:none}.tela>div{max-width:540px;color:var(--papel)}
+.tela h1{display:inline-block;font-size:clamp(28px,4.6vw,52px);margin:0 0 16px;padding:8px 20px;line-height:1.1}
+.tela p{font-size:17px;line-height:1.5;margin:0 0 18px;max-width:46ch}
+button{font:inherit;font-weight:700;font-size:17px;padding:12px 20px;margin:0 10px 10px 0;border:0;border-radius:6px;cursor:pointer;background:var(--ouro);color:var(--tinta)}button:disabled{opacity:.6;cursor:wait}button.sec{background:var(--papel)}button:hover{filter:brightness(1.08)}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+table{border-spacing:0 5px;font-size:15px}td:first-child{padding-right:16px;font-weight:700;color:var(--ouro);white-space:nowrap}
+.cred{font-size:12px!important;opacity:.75;margin-top:18px!important}
+@media(max-width:760px){#pontos{top:auto;bottom:220px}#missao{left:auto;right:10px;transform:none}#mapa{width:130px;height:130px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+ <div id="onde" class="placa">R. Buarque de Macedo<b id="num">2941</b></div>
+ <div id="missao"><strong id="mt"></strong><span id="ms"></span><div id="rel"><span id="tempo"></span><span id="garr"></span></div></div>
+ <div id="pontos"><span id="pl">Pontos</span><b id="pts">0</b><span id="plq">Placas 0/10</span></div>
+ <canvas id="mapa" width="380" height="380"></canvas>
+ <div id="vel"><b id="kmh">0</b> km/h</div>
+ <div id="dica"></div>
+ <div id="ficha"><h3></h3><div></div></div>
+</div>
+<div id="menu" class="tela"><div>
+ <h1 class="placa">Gariba City</h1>
+ <p id="mtxt">A Rua Buarque de Macedo, da VIPO à Praça Loureiro da Silva. Suba na lambreta e entregue espumante pelo centro histórico sem quebrar as garrafas.</p>
+ <button id="b1" disabled>Montando a rua…</button><button id="b2" class="sec" disabled>Passear livre</button>
+ <table><tr><td>W A S D / setas</td><td>andar e dirigir</td></tr><tr><td>Mouse (arrastar)</td><td>olhar em volta</td></tr><tr><td>E</td><td>subir ou descer da lambreta</td></tr><tr><td>Shift / Espaço</td><td>correr / frear (a pé: pular)</td></tr><tr><td>N · C · M · R</td><td>noite · câmera · som · voltar à rua</td></tr><tr><td>Esc</td><td>pausar</td></tr></table>
+ <p class="cred">Ruas e prédios: © colaboradores do OpenStreetMap (ODbL). Projeto não oficial de fã; marcas citadas pertencem a seus donos.</p>
+</div></div>
+<script src="js/mapa.js"></script><script src="js/fachadas.js"></script><script src="js/cidade.js"></script><script src="js/jogo.js"></script>
+</body></html>

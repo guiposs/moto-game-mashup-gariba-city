@@ -48,22 +48,27 @@ export function createRounds(site, solid) {
   } };
 }
 
+/** Uniforme sobre uma cópia de piloto.glb: a cor de cada ponto vem do osso que mais o move. */
+export function uniforme(root, { camisa, ombro = camisa, calca, pele, luva = pele, bota = '#1d1f22' }, maps) {
+  root.traverse(o => {
+    if (!o.isMesh) return; const kind = o.material.name; o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+    if (kind === 'roupa') {
+      const g = o.geometry = o.geometry.clone(), { skinIndex: I, skinWeight: W } = g.attributes, col = new Float32Array(I.count * 3), c = new THREE.Color();
+      for (let i = 0; i < I.count; i++) { let b = 0; for (let j = 1; j < 4; j++) if (W.getComponent(i, j) > W.getComponent(i, b)) b = j; const n = o.skeleton.bones[I.getComponent(i, b)].name; c.set(/thigh|shin|foot|hips/.test(n) ? calca : /clav/.test(n) ? ombro : /fore|hand/.test(n) ? pele : camisa).toArray(col, i * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.material = finish('jeans', { vertexColors: true, normalMap: maps.normal });
+    } else o.material = kind === 'pele' ? finish('pele', { map: maps.cabeca }) : kind === 'luva' ? finish('pele', { color: new THREE.Color(luva) }) : finish('bota', { color: bota, normalMap: maps.normal }); lit(o.material);
+  });
+}
+/** Boné, para pendurar no osso da cabeça. */
+export function bone(cor) { const cap = new THREE.Group(), pano = lit(finish('jeans', { color: cor })), dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * .5).scale(.103, .1, .128), pano), peak = new THREE.Mesh(new THREE.CylinderGeometry(.088, .088, .012, 24, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.15), pano); peak.position.set(0, .004, .085); peak.rotation.x = .16; cap.add(dome, peak); cap.position.set(0, .125, .02); return cap; }
+
 /** person: cena de piloto.glb ainda sem roupa; maps: { normal, cabeca }. */
 export function createAttendants({ scene, person, maps, world }) {
   if (!world.posto) return { people: [], update() {} };
   const rounds = createRounds(world.posto, world.solid), shirt = '#c4c9c8', green = '#4a9a3c', navy = '#232a3b', skins = ['#a8795c', '#c1917a', '#8f6047'];
-  const cap = new THREE.Group(), cloth = lit(finish('jeans', { color: navy })), dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * .5).scale(.103, .1, .128), cloth), peak = new THREE.Mesh(new THREE.CylinderGeometry(.088, .088, .012, 24, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.15), cloth);
-  peak.position.set(0, .004, .085); peak.rotation.x = .16; cap.add(dome, peak); cap.position.set(0, .125, .02);
+  const cap = bone(navy);
   const people = rounds.people.map((p, k) => {
-    const root = clone(person), bones = {}, tone = new THREE.Color(skins[k]); root.traverse(o => { if (o.isBone) bones[o.name] = o; });
-    root.traverse(o => {
-      if (!o.isMesh) return; const kind = o.material.name; o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
-      if (kind === 'roupa') { // cor de cada ponto pelo osso que mais o move
-        const g = o.geometry = o.geometry.clone(), { skinIndex: I, skinWeight: W } = g.attributes, col = new Float32Array(I.count * 3), c = new THREE.Color();
-        for (let i = 0; i < I.count; i++) { let b = 0; for (let j = 1; j < 4; j++) if (W.getComponent(i, j) > W.getComponent(i, b)) b = j; const n = o.skeleton.bones[I.getComponent(i, b)].name; c.set(/thigh|shin|foot|hips/.test(n) ? navy : /clav/.test(n) ? green : /fore|hand/.test(n) ? skins[k] : shirt).toArray(col, i * 3); }
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.material = finish('jeans', { vertexColors: true, normalMap: maps.normal });
-      } else o.material = kind === 'pele' ? finish('pele', { map: maps.cabeca }) : kind === 'luva' ? finish('pele', { color: tone }) : finish('bota', { color: '#1d1f22', normalMap: maps.normal }); lit(o.material);
-    });
+    const root = clone(person), bones = {}; root.traverse(o => { if (o.isBone) bones[o.name] = o; }); uniforme(root, { camisa: shirt, ombro: green, calca: navy, pele: skins[k] }, maps);
     bones.head.add(cap.clone()); scene.add(root);
     return Object.assign(p, walker(root, k));
   });

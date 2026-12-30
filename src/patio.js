@@ -34,5 +34,6 @@ export function gradeYard(map) {
   for (const n of nodes) if (n.d < BANK) {
     const x = map.x0 + n.k % map.nx * map.cell, z = map.z0 + (n.k / map.nx | 0) * map.cell, road = n.d > FLAT ? Math.min(...others.map(r => onLine(x, z, r.p).d - r.w / 2)) : 99;
     const t = Math.max(clamp((n.d - FLAT) / (BANK - FLAT), 0, 1), clamp((CLEAR + 4 - road) / 4, 0, 1)); map.h[n.k] = (Y + LIFT + g * (n.s - S)) * (1 - t) + n.h * t; }
-  return { loop, street, has: (x, z, m = 0) => out(x, z) <= m };
+  const X = loop.map(q => q[0]), Z = loop.map(q => q[1]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z);
+  return { loop, street, has: (x, z, m = 0) => x >= x0 - m && x <= x1 + m && z >= z0 - m && z <= z1 + m && out(x, z) <= m }; // fora da caixa nem procura: é chamada milhares de vezes
 }

@@ -31,7 +31,6 @@ export const SURFACES = {
   slab: { size: 3, depth: .022, rough: [.62, .95], h: (u, v) => { const a = fr(u * 4), b = fr(v * 4); return sm(0, .035, min(a, 1 - a, b, 1 - b)) * .85 + noise(u, v, 60) * .15; } },
   cobble: { size: 2, depth: .05, rough: [.42, .95], h: (u, v) => blocks(u, v, 9, 12, .3, .3) * .9 + noise(u, v, 48) * .1 },
   leaf: { size: 1.7, depth: .14, rough: [.8, 1], h: (u, v) => noise(u, v, 11) * .55 + noise(u, v, 26) * .45 },
-  checker: { size: 1.6, depth: .014, rough: [.6, .95], h: (u, v) => { const a = fr(u * 4), b = fr(v * 4); return sm(0, .05, min(a, 1 - a, b, 1 - b)) * .85 + noise(u, v, 60) * .15; } }, // ladrilho xadrez de 40 cm; 16ª e última: o id tem 4 bits
 };
 export const ID = Object.fromEntries(Object.keys(SURFACES).map((k, i) => [k, i]));
 export const FIRST_GROUND = ID.asphalt; // daqui em diante a projeção é vista de cima

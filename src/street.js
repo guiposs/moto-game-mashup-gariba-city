@@ -22,6 +22,12 @@ function freeze(bike) {
   return [...groups].map(([m, list]) => { const material = m.clone(), paint = /Pintura|capacete/.test(m.name); material.envMap = null; if (paint) { material.color.set('#fff'); material.map = null; } return { material, paint, geometry: mergeGeometries(list) }; }); // tanque e capacete recebem a cor de cada moto; envMap nulo: vale o céu da cena
 }
 
+/** Vale a pena desenhar esta pessoa? Perto da câmera, ou à frente dela. Longe não faz sombra. */
+export function aVista(p, camera, longe = SEE, costas = false) {
+  const e = camera.matrixWorld.elements, dx = p.x - camera.position.x, dz = p.z - camera.position.z, d = Math.hypot(dx, dz), l = Math.hypot(e[8], e[10]) || 1, ve = d < longe && (d < 8 || costas || (-dx * e[8] - dz * e[10]) / l > d * .42);
+  if (ve) { const s = d < 38; if (p.sombra !== s) { p.sombra = s; p.root.traverse(o => { if (o.isMesh) o.castShadow = s; }); } } return ve;
+}
+
 export async function createStreet({ scene, world, bike }) {
   let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, { plan, parked } = world, list = [], up = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3();
   const [fleet, ...folk] = await Promise.all([createFleet(scene, { night: () => LAMPS.value }), ...Array.from({ length: KINDS }, async (_, i) => {
@@ -40,10 +46,10 @@ export async function createStreet({ scene, world, bike }) {
   const walkers = createWalkers(plan, footway(plan, (x, z) => !world.solid({ x, z }, .3) && !tree(x, z)), PEOPLE, rnd);
   walkers.people.forEach((p, i) => { const root = clone(folk[i % KINDS]), k = .95 + rnd() * .08; root.scale.setScalar(k); root.position.y = -100; scene.add(root); Object.assign(p, walker(root, i)); });
   let voice = null;
-  return { sound(v) { voice = v; }, people: walkers.people, traffic, fleet, plan, clear: s => traffic.clear(s), hit: (s, r) => traffic.hit(s, r),
-    update(dt, s, camera, mirrors = false, rain = 0) {
-      if (dt > 0) { walkers.step(dt, s, traffic.cars); traffic.step(dt, s); voice?.update(traffic.cars, s, camera, rain); }
+  const api = { longe: SEE, folk, lista: list, settle, renasce: walkers.renasce, sound(v) { voice = v; }, people: walkers.people, traffic, fleet, plan, clear: s => traffic.clear(s), hit: (s, r) => traffic.hit(s, r),
+    update(dt, s, camera, mirrors = false, rain = 0, outros = []) {
+      if (dt > 0) { walkers.step(dt, s, traffic.cars); traffic.step(dt, s, outros); voice?.update(traffic.cars, s, camera, rain); }
       for (const c of traffic.cars) if (!c.held) settle(c); fleet.draw(list, camera, mirrors);
-      for (const p of walkers.people) { const d = Math.hypot(p.x - camera.position.x, p.z - camera.position.z); p.root.visible = d < SEE; if (!p.root.visible) continue; p.root.position.set(p.x, floor(p.x, p.z), p.z); p.root.rotation.y = p.h; pose(p, dt, s); }
-    } };
+      for (const p of walkers.people) { if (p.fora) continue; p.root.visible = aVista(p, camera, api.longe, mirrors); if (!p.root.visible) continue; p.root.position.set(p.x, floor(p.x, p.z), p.z); p.root.rotation.set(0, p.h, 0); pose(p, dt, s); }
+    } }; return api;
 }

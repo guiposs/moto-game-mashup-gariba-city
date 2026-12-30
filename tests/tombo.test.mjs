@@ -1,0 +1,27 @@
+// node tests/tombo.test.mjs: empinar (sobe, segura, desce e não capota), cair da moto (voa, bate, levanta) e a cena da cerveja
+import assert from 'node:assert/strict';
+import { EMPINA, TOMBO, apoio, empina, escorrega } from '../src/empina.js';
+import { QUEDA, cai, lanca } from '../src/queda.js';
+import { BAR, criaBar } from '../src/bar.js';
+const DT = 1 / 60, liso = { chao: () => 0, bate: () => null };
+
+{ // segurando, estabiliza perto do equilíbrio sem passar do ponto; soltando, volta ao chão em menos de 1 s
+  const s = { v: 9, emp: 0 }; let ma = 0, subiu = 0; for (let t = 0; t < 8; t += DT) { empina(s, { puxa: true, gas: true, dt: DT }); ma = Math.max(ma, s.emp); if (!subiu && s.emp > .6) subiu = t; if (t > 3) assert.ok(Math.abs(s.emp - EMPINA.alvo) < .12, 'balança demais: ' + s.emp); } assert.ok(ma < 1.15, 'passou do ponto: ' + ma); assert.ok(subiu > .2 && subiu < 1.2, 'subiu em ' + subiu);
+  let r = null, t = 0; for (; t < 3 && !r; t += DT) r = empina(s, { puxa: false, gas: true, dt: DT }); assert.ok(r && t < 1 && r.bate > .8 && r.metros > 60 && s.emp === 0, JSON.stringify(r)); for (let i = 0; i < 60; i++) empina(s, { puxa: true, gas: true, dt: DT }); let f = 0; for (; s.emp && f < 3; f += DT) empina(s, { puxa: true, gas: true, freio: true, dt: DT }); assert.ok(f < t, 'o freio traseiro desce mais rápido');
+  const parado = { v: 0, emp: 0 }; for (let i = 0; i < 60; i++) empina(parado, { puxa: true, gas: true, dt: DT }); assert.equal(parado.emp, 0, 'parada não empina'); const alto = { v: 29, emp: 0 }; for (let i = 0; i < 300; i++) empina(alto, { puxa: true, gas: true, dt: DT }); assert.ok(alto.emp > .25 && alto.emp < EMPINA.alvo * .6, 'correndo, sobe menos'); const cai_ = { v: 9, emp: 0, caida: 1 }; assert.equal(empina(cai_, { puxa: true, gas: true, dt: DT }), null);
+  // a roda de trás continua encostada no chão, no plano e na ladeira
+  for (const p of [0, .2, -.15]) for (const e of [.1, .5, 1]) { const [f2, u] = apoio(p, e), a = p + e, eixo = [f2 - EMPINA.eixo * Math.cos(a) - EMPINA.roda * Math.sin(a), u - EMPINA.eixo * Math.sin(a) + EMPINA.roda * Math.cos(a)], era = [-EMPINA.eixo * Math.cos(p) - EMPINA.roda * Math.sin(p), -EMPINA.eixo * Math.sin(p) + EMPINA.roda * Math.cos(p)]; assert.ok(Math.hypot(eixo[0] - era[0], eixo[1] - era[1]) < 1e-9, `eixo saiu do lugar ${p} ${e}`); } assert.deepEqual(apoio(.1, 0).map(v => Math.abs(v) < 1e-9), [true, true]);
+  const m = { v: 12, steer: 1 }; let d = 0; while (escorrega(m, DT)) d += m.v * DT; assert.ok(d > 4 && d < 12 && TOMBO.lado < 1.4);
+}
+{ // tombo: por cima do carro voa para a frente; na parede volta; os dois acabam em pé onde pararam
+  const voa = (o, env = liso, vivo = true) => { const p = { x: 0, y: 0, z: 0, h: 0 }, fatos = []; lanca(p, o); let t = 0, alto = 0; for (; t < 9 && p.queda; t += DT) { alto = Math.max(alto, p.queda.y); assert.ok(p.queda.y >= env.chao(p.queda.x, p.queda.z) + .1, 'entrou no chão'); const f = cai(p, env, DT, vivo); if (f) fatos.push(f); } return { p, t, alto, fatos }; };
+  const c = voa({ vx: 0, vz: 16, nx: 0, nz: -1, baixo: true, forca: 16 }); assert.ok(c.p.z > 5 && c.p.z < 16 && c.alto > 1.4 && c.alto < 3.5, `voou ${c.p.z} m, a ${c.alto}`); assert.deepEqual([c.fatos[0], ...c.fatos.slice(-2)], ['chao', 'pe', 'pronto']); assert.ok(c.t > 2.5 && c.t < 6, 'levou ' + c.t);
+  const w = voa({ vx: 0, vz: 14, nx: 0, nz: -1, forca: 14 }); assert.ok(w.p.z < 0 && w.p.z > -4 && !w.p.queda, 'na parede volta: ' + w.p.z); const morto = voa({ vx: 0, vz: 20, nx: 0, nz: -1, forca: 20 }, liso, false); assert.ok(morto.p.queda?.fase === 'deitado', 'morto não levanta');
+  const muro = { chao: () => 0, bate: p => p.z > 4 ? (p.z = 4, { nx: 0, nz: -1 }) : null }, b = voa({ vx: 0, vz: 22, nx: 0, nz: -1, baixo: true, forca: 22 }, muro); assert.ok(b.p.z <= 4.01, 'atravessou o muro'); const morro = { chao: (x, z) => z * .15, bate: () => null }; assert.ok(Math.abs(voa({ vx: 0, vz: 13, baixo: true, forca: 13 }, morro).p.y - .15 * voa({ vx: 0, vz: 13, baixo: true, forca: 13 }, morro).p.z) < .01); assert.ok(QUEDA.empinado < QUEDA.bate);
+}
+{ // cerveja: senta, pede, cinco goles, paga e levanta; o garçom só serve três
+  const J = { dinheiro: 100, falas: [], fala: (q, t) => J.falas.push(q + ': ' + t), som() {}, cobra: v => J.dinheiro -= v }, B = criaBar(J), ate = (f, lim = 20) => { let t = 0; while (B.fase !== f && t < lim) { B.passo(DT); t += DT; } assert.equal(B.fase, f); return t; };
+  assert.ok(!B.usa() && B.senta() && !B.senta()); assert.ok(!B.sai(), 'sentando ainda não sai'); ate('pede'); assert.deepEqual(B.opcoes().map(o => o[0]), ['E', 'F']); for (let copo = 1; copo <= BAR.copos; copo++) { assert.ok(B.usa()); assert.ok(ate('bebe') > 3); assert.equal(B.nivel, 1); for (let g = 0; g < BAR.goles; g++) { assert.ok(!B.sai()); assert.ok(B.usa()); ate(g < BAR.goles - 1 ? 'bebe' : 'acabou'); } assert.ok(Math.abs(B.nivel) < 1e-9 && B.copos === copo && B.total === copo); }
+  assert.equal(B.opcoes().length, 1, 'três é o limite'); B.usa(); assert.equal(B.fase, 'acabou'); assert.ok(B.zonzo > .6 && B.zonzo <= 1); assert.ok(B.sai()); ate('livre'); assert.equal(J.dinheiro, 100 - 3 * BAR.preco); let t = 0; while (B.zonzo && t < 200) { B.passo(1); t++; } assert.ok(t > 40 && t < 120, 'passou em ' + t); J.dinheiro = 5; B.senta(); ate('pede'); B.usa(); ate('bebe'); for (let g = 0; g < BAR.goles; g++) { B.usa(); ate(g < BAR.goles - 1 ? 'bebe' : 'acabou'); } B.sai(); assert.equal(J.dinheiro, 0, 'sem dinheiro, fica por conta da casa');
+}
+console.log('ok');

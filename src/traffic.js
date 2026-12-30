@@ -26,21 +26,23 @@ export function createTraffic(plan, fleet, random) {
         const nx = nf * fx + ne * fz, nz = nf * fz - ne * fx; pos.x += nx * (r - d); pos.z += nz * (r - d); hit = { nx, nz, car: c }; }
       return hit;
     },
-    step(dt, bike) {
-      const way = bike.h - (bike.slip ?? 0), bvx = Math.sin(way) * bike.v, bvz = Math.cos(way) * bike.v, lanes = [0, 1].map(l => cars.filter(c => !c.held && c.lane === l).sort((a, b) => a.s - b.s));
+    /** outros: mais quem estiver na rua, no mesmo formato de bike (jogador a pé, carros soltos, polícia). */
+    step(dt, bike, outros = []) {
+      const rua = [bike, ...outros].map(b => { const way = b.h - (b.slip ?? 0); return { b, bvx: Math.sin(way) * b.v, bvz: Math.cos(way) * b.v }; }), lanes = [0, 1].map(l => cars.filter(c => !c.held && c.lane === l).sort((a, b) => a.s - b.s));
       for (const c of cars) if (c.held) { const [x, z] = P(1); if (Math.hypot(bike.x - x, bike.z - z) < HIDE || lanes[c.lane][0]?.s < 22 + random() * 20) continue; Object.assign(c, { held: false, s: c.l, v: 9, off: LANES[c.lane], stuck: 0 }); lanes[c.lane].unshift(c); place(c); }
       for (const lane of lanes) lane.forEach((c, i) => {
         const lead = lane[i + 1], top = Math.min(c.v0, limit[clamp(Math.round(c.s), 0, len)]); let slow = (c.v / top) ** 4 * PULL, block = 0, shut = false, scare = false; c.honk = null; c.quiet -= dt; if (lead) { const q = idm(c.v, lead.s - c.s - (lead.l + c.l) / 2, c.v - lead.v); slow = Math.max(slow, q); if (lead.v < 2) block = q; }
         for (const q of lanes[1 - c.lane]) if (q.s > c.s && q.s < c.s + 25 && Math.abs(q.off - c.off) < (q.wide + c.wide) / 2 + .2) slow = Math.max(slow, idm(c.v, q.s - c.s - (q.l + c.l) / 2, c.v - q.v, .5)); // no meio da troca de faixa, ainda conta quem está na outra
         // a moto na frente, agora ou daqui a pouco
-        const fx = Math.sin(c.h), fz = Math.cos(c.h), dx = bike.x - c.x, dz = bike.z - c.z, f = dx * fx + dz * fz, e = dx * fz - dz * fx, ev = bvx * fz - bvz * fx, shift = -(LANES[c.lane] - c.off); c.near = Math.hypot(dx, dz);
-        if (f > 0 && f < 60) { const wide = c.wide / 2 + .55, t = clamp(f / Math.max(4, c.v), 0, 1.1), cut = Math.abs(e) < wide || e * (e + ev * t) < 0 || Math.abs(e + ev * t) < wide, bv = Math.max(0, bvx * fx + bvz * fz), gap = f - c.l / 2 - 1.05, swing = Math.abs(shift) > .15 && c.v < 3.5 && gap > 1.5; if (cut && !swing) { const q = idm(c.v, gap, c.v - bv, 4.4); slow = Math.max(slow, q); if (bv < 2) block = Math.max(block, q); shut = bv < 1 && c.v < 1.5 && gap < 9; scare = q > 7.5 && c.v > 5; } else if (cut) slow = Math.max(slow, PULL * .5); }
+        const fx = Math.sin(c.h), fz = Math.cos(c.h), shift = -(LANES[c.lane] - c.off); let lado = true; c.near = Math.hypot(bike.x - c.x, bike.z - c.z);
+        for (const { b, bvx, bvz } of rua) { const dx = b.x - c.x, dz = b.z - c.z; if (dx * dx + dz * dz > 4200) continue; const f = dx * fx + dz * fz, e = dx * fz - dz * fx, ev = bvx * fz - bvz * fx; if (f < 0 && f > -14 && Math.abs(e + LANES[c.lane] - LANES[1 - c.lane]) < 1.6 || f > 0 && f < 14 && Math.abs(e - LANES[c.lane] + LANES[1 - c.lane]) < 1.3) lado = false;
+        if (f > 0 && f < 60) { const wide = c.wide / 2 + .55, t = clamp(f / Math.max(4, c.v), 0, 1.1), cut = Math.abs(e) < wide || e * (e + ev * t) < 0 || Math.abs(e + ev * t) < wide, bv = Math.max(0, bvx * fx + bvz * fz), gap = f - c.l / 2 - 1.05, swing = Math.abs(shift) > .15 && c.v < 3.5 && gap > 1.5; if (cut && !swing) { const q = idm(c.v, gap, c.v - bv, 4.4); slow = Math.max(slow, q); if (bv < 2) block = Math.max(block, q); shut ||= bv < 1 && c.v < 1.5 && gap < 9; scare ||= q > 7.5 && c.v > 5; } else if (cut) slow = Math.max(slow, PULL * .5); } }
         for (const k of plan.crossings) for (const w of [0, 1]) if (k.claims[w]) { const d = k.s[w] - 2.6 - c.s - c.l / 2; if (d > -.6 && d < 70 && (d > c.v * c.v / (2 * 6) - .3 || c.v < 1)) slow = Math.max(slow, idm(c.v, d + .7, c.v, .9)); } // faixa: a vez é do pedestre
         // buzina: a moto trancando a rua, ou uma fechada. Se ela espera um pedestre na faixa, ninguém reclama
         if (shut && plan.crossings.some(k => [0, 1].some(w => k.claims[w] && k.s[w] > c.s && k.s[w] < c.s + 22))) shut = false;
         c.wait = shut ? c.wait + dt : 0; if (!shut) c.patience = 1.1 + (c.v0 % 1) * .9; if (c.quiet <= 0 && (scare || c.wait > c.patience)) { c.honk = scare ? 'fechada' : c.wait < 4 ? 'toque' : 'impaciente'; c.quiet = scare ? 5 : 2.6 + random() * 3; }
         c.a = clamp(PULL - slow, -HARD, PULL); c.stuck = block > PULL * .6 && c.v < 1.2 ? c.stuck + dt : Math.max(0, c.stuck - dt);
-        if (c.stuck > 2.5 && Math.abs(c.off - LANES[c.lane]) < .1) { const o = 1 - c.lane; if (lanes[o].every(q => q.s < c.s - c.l - 7 - q.v * 1.7 || q.s > c.s + 9 + c.l) && !(f < 0 && f > -14 && Math.abs(e + LANES[c.lane] - LANES[o]) < 1.6) && !(f > 0 && f < 14 && Math.abs(e - LANES[c.lane] + LANES[o]) < 1.3)) { c.lane = o; c.stuck = 0; } } // parado atrás de alguém: passa para a outra faixa
+        if (c.stuck > 2.5 && Math.abs(c.off - LANES[c.lane]) < .1) { const o = 1 - c.lane; if (lanes[o].every(q => q.s < c.s - c.l - 7 - q.v * 1.7 || q.s > c.s + 9 + c.l) && lado) { c.lane = o; c.stuck = 0; } } // parado atrás de alguém: passa para a outra faixa
       });
       for (const c of cars) if (!c.held) {
         c.v = Math.max(0, c.v + c.a * dt); c.brake = c.a < -.7 || c.v < .3; c.s += c.v * dt; c.spin += c.v * dt / .31; const o = LANES[c.lane] - c.off; c.off += Math.sign(o) * Math.min(Math.abs(o), c.v * .8 * dt, 1.4 * dt); if (c.s > len - 5) hold(c); else place(c);
@@ -56,10 +58,13 @@ export function createWalkers(plan, ways, n, random) {
   const lane = p => p.dir > 0 ? 5.2 + p.k * .35 : 6 + p.k * .35, spot = p => p.x3 ? [p.x3.A[0] + (p.x3.B[0] - p.x3.A[0]) * p.a / p.x3.l - (p.x3.B[1] - p.x3.A[1]) / p.x3.l * p.b, p.x3.A[1] + (p.x3.B[1] - p.x3.A[1]) * p.a / p.x3.l + (p.x3.B[0] - p.x3.A[0]) / p.x3.l * p.b] : P(p.a, p.b);
   const ashore = p => { const i = plan.near(p.x, p.z, p.c), o = P(i), u = plan.dir(i), qx = p.x - o[0], qz = p.z - o[1]; p.a = i + qx * u[0] + qz * u[1]; p.b = qz * u[0] - qx * u[1]; }; // da faixa de volta ao passeio
   for (let i = 0, guard = 0; i < n && guard < n * 40; guard++) { const c = i % 2, a = sides[c][0] + 6 + random() * (sides[c][1] - sides[c][0] - 12), w = W(c, a); if (!w || people.some(p => p.c === c && Math.abs(p.a - a) < 4)) continue; const p = { c, a, b: 0, k: random(), dir: random() < .5 ? 1 : -1, pace: 1.05 + random() * .45, x3: null, idle: 0, last: null, v: 0, h: 0, x: 0, z: 0, near: 999, work: false }; p.b = clamp(lane(p), ...w); [p.x, p.z] = spot(p); const u = plan.dir(a); p.h = Math.atan2(u[0] * p.dir, u[1] * p.dir); people.push(p); i++; }
-  return { people, step(dt, bike, cars = []) {
+  /** Volta a passear, longe de `de` (quem fugiu ou caiu some de vista e outra pessoa aparece). */
+  const renasce = (p, de, longe = 130) => { for (let i = 0; i < 40; i++) { const c = random() * 2 | 0, a = sides[c][0] + 6 + random() * (sides[c][1] - sides[c][0] - 12), w = W(c, a); if (!w) continue; Object.assign(p, { c, a, x3: null, last: null, idle: 0, dir: random() < .5 ? 1 : -1 }); p.b = clamp(lane(p), ...w); [p.x, p.z] = spot(p); if (Math.hypot(p.x - de.x, p.z - de.z) > longe) return true; } return false; };
+  return { people, renasce, step(dt, bike, cars = []) {
     const way = bike.h - (bike.slip ?? 0), bx = Math.sin(way) * bike.v, bz = Math.cos(way) * bike.v, vv = bx * bx + bz * bz; for (const k of crossings) k.claims.fill(0);
     const safe = (k, w) => cars.every(c => { const d = k.s[w] - 2.6 - c.s - c.l / 2; return c.held || d < -c.l - 4.2 || c.v < .5 && d > -.7 || d > c.v * c.v / 5 + 3; }) && (() => { const m = plan.P(k.s[w]), dx = m[0] - bike.x, dz = m[1] - bike.z, d = Math.hypot(dx, dz); return vv < .5 ? d > 3 : d > 60 || dx * bx + dz * bz < 0 && d > 5 || d > Math.sqrt(vv) * 5; })();
     for (const p of people) {
+      if (p.fora) continue; // fugindo ou caído: quem cuida é jogo.js
       const x0 = p.x, z0 = p.z, u = p.x3 ? [(p.x3.B[0] - p.x3.A[0]) / p.x3.l, (p.x3.B[1] - p.x3.A[1]) / p.x3.l] : plan.dir(p.a), n = [-u[1], u[0]]; let go = p.pace * p.dir, want, face = null, quick = .55;
       if (p.x3) { // atravessando: espera no meio-fio e de novo no canteiro
         const k = p.x3; want = (p.k - .5) * 1.8; for (const w of [0, 1]) { const [r0, r1] = k.road[w], ahead = p.dir > 0 ? r0 - p.a : p.a - r1, on = p.a > r0 && p.a < r1; if (on) { k.claims[w]++; go *= 1.12; } else if (ahead >= 0 && ahead < .7) { k.claims[w]++; if (!safe(k, w)) { go = 0; face = Math.atan2(u[0] * p.dir, u[1] * p.dir); } } }

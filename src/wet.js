@@ -8,6 +8,14 @@ export const RAIN = { value: 0 }; // pingos nas poças: 0..1
 const clock = { value: 0 };
 export const wetU = { uWet: WET, uRain: RAIN, uRainT: clock, tWet: { value: null }, uWetM: { value: new THREE.Matrix4() }, uWetCam: { value: new THREE.Vector3(Infinity, 0, 0) }, uWetO: { value: new THREE.Vector3() }, uWetN: { value: new THREE.Vector3(0, 1, 0) } };
 
+/** Ruído de valor em 3D, de 0 a 1: usado pelos trechos abaixo e pelas manchas da cidade (world.js) e da Buarque (texturas.js). */
+export const RUIDO = `float nHash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float nVal(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.);
+  return mix(mix(mix(nHash(i), nHash(i + e.yxx), f.x), mix(nHash(i + e.xyx), nHash(i + e.yyx), f.x), f.y),
+             mix(mix(nHash(i + e.xxy), nHash(i + e.yxy), f.x), mix(nHash(i + e.xyy), nHash(i + e.yyy), f.x), f.y), f.z);
+}`;
+
 /** Trechos do shader das ruas (ver `noisy`, em world.js). skip = id da superfície que não molha (grama do canteiro). */
 export const wetGLSL = skip => ({
   head: `uniform float uWet, uRain, uRainT; uniform sampler2D tWet; uniform mat4 uWetM; uniform vec3 uWetCam, uWetO, uWetN; float wetPud = 0., wetDamp = 0.;

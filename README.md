@@ -2,7 +2,7 @@
 
 Jogo de moto no navegador, na região da Av. Independência, Garibaldi/RS.
 
-    python3 tools/serve.py           # abra http://localhost:8123
+    python3 tools/serve.py           # abra o endereço que aparecer (http://localhost:8123, se a porta estiver livre)
     node tests/geo.test.mjs          # checagem do mapa e das colisões
     sh tools/build.sh                # gera dist/, a versão enxuta para publicar (precisa de Node)
     python3 tools/serve.py dist      # testa essa versão, em http://localhost:8124
@@ -10,7 +10,8 @@ Jogo de moto no navegador, na região da Av. Independência, Garibaldi/RS.
 
 - `src/world.js`: ruas, prédios, pontos conhecidos e árvores · `src/bike.js`: moto, a partir de `moto_scrambler.glb` (com `?leve` no endereço usa `moto_scrambler_leve.glb`) · `src/finish.js`: acabamentos PBR da moto e do piloto (metal, verniz, couro, tecido) · `src/rider.js`: piloto humano com esqueleto de 20 ossos (tronco animado, braços e pernas por cinemática inversa; teste em `node tests/rider.test.mjs`) · `src/main.js`: pilotagem, câmera e HUD
 - **Reais:** traçado das ruas, contorno dos prédios, ferrovia, nomes e relevo (SRTM 30 m, suavizado).
-- **Inventados:** altura, cor e fachada dos prédios, larguras de rua, árvores, postes, faixas e morros ao fundo.
+- **Observados no local:** as fachadas da Rua Buarque de Macedo até a Rua Júlio de Castilhos (do Gariba City).
+- **Inventados:** altura, cor e fachada dos demais prédios, larguras de rua, árvores, postes, faixas e morros ao fundo.
 
 Mapa © colaboradores do OpenStreetMap (ODbL): manter o crédito na tela. Three.js: licença MIT em `vendor/LICENSE`.
 
@@ -22,7 +23,7 @@ Céu: `src/sky.js`. As cores por altura do sol ficam em `palette`; as nuvens sã
 
 Sombras: penumbra variável em `src/shadows.js`; `SOFT` (maciez) e `S` (raio da área com sombra) ficam no início de `src/main.js`.
 
-Anti-aliasing: MSAA + superamostragem; os degraus de resolução (`SHARP`) ficam em `src/main.js` e descem sozinhos se o jogo ficar abaixo de ~48 fps.
+Qualidade: `NIVEIS`, em `src/main.js` (alta, média e baixa), regula nitidez, de quantos em quantos quadros a sombra é refeita, efeitos (`nivel`, em `src/volumetric.js`) e até onde aparecem gente, carros e detalhes. Em placa integrada o jogo já abre em média, e desce sozinho se passar de 24 ms por quadro; no menu dá para fixar. No console, `game.muda('baixa')` troca na hora e `game.tempos` mostra o carregamento em ms.
 
 Água: reflexo planar da barragem em `src/water.js` (cor, ondas e alcance `REACH`); o fundo visto por refração (areia, pedras, limo) fica em `below`, no mesmo arquivo.
 
@@ -54,11 +55,62 @@ Rodoviária: `src/rodoviaria.js`, **versão provisória, sem foto de referência
 
 Posto SIM: `src/posto.js`, modelo próprio a partir da foto da unidade no site da rede ([Garibaldi Centro](https://www.simrede.com.br/unidade/garibaldi-centro)), usada só como referência. Terreno do OpenStreetMap; medidas estimadas pela perspectiva da foto; o que é dedução está anotado no arquivo. Os preços do cavalete são os da foto. Pátio aberto à moto, com entrada pelas duas pontas; `clearPosto`, em `src/lots.js`, tira a alça de rua que o mapa desenha ali dentro.
 
-Café Luna Park (R. Buarque de Macedo, 3113): `src/luna.js`, modelo próprio a partir de fotos públicas da fachada ([site do café](https://cafelunapark.com.br/), [blog de 2016](https://trocandoaroupadaalmablog.wordpress.com/)) e de uma foto de dia da rua, para as cores ([Jornal do Comércio, 2025](https://www.jornaldocomercio.com/jornal-cidades/2025/08/1214509-preservacao-historica-da-buarque-de-macedo-atrai-visitantes-em-garibaldi.html)), só como referência. O café não está no OpenStreetMap: o ponto foi somado em `tools/build_map.py`, conferido pela ordem das casas nas fotos (Comunello, café, Casa Déco, portão, Pharmacia Providência, Rua Arduino Darrigo). Alturas, laterais e telhado são dedução. Teste: `node tests/luna.test.mjs`.
+## Jogo de mundo aberto
 
-Centro histórico (Rua Buarque de Macedo): `src/centro.js` tem o plano, sem Three.js: a lista `CASAS` (cores, andares, vãos, coroamento) e `TRECHOS` (quem fica de cada lado, de sul para norte, e a largura); `src/casario.js` desenha as fachadas, os postes, bancos, mesas, cadeiras e floreiras. Para trocar uma casa de lugar ou de cor, basta mexer nessas listas. Referências, só para olhar: [rota Passadas](https://turismo.garibaldi.rs.gov.br/rotas-atrativos/passadas-a-arquitetura-do-olhar), [Garibaldi Vintage](https://www.garibaldi.rs.gov.br/noticias/garibaldi-vintage-ocorre-nesta-sexta-feira-e-promete-uma-noite-de-nostalgia-no-centro-historico), [Jornal do Comércio](https://www.jornaldocomercio.com/jornal-cidades/2025/08/1214665-confira-a-historia-das-casas-da-rota-passadas-em-garibaldi.html). O OpenStreetMap quase não tem prédios ali: larguras, fundos, alturas, posição exata das casas e dos móveis e as casas sem nome (`n`) são dedução. O mapa marca asfalto ao norte da Av. Presidente Vargas; o certo é paralelepípedo em toda a rua, confirmado por quem mora lá (`planCentro`). O mapa foi estendido 50 m a oeste e 70 m ao norte (`GROW_W`, `GROW_N` em `tools/build_map.py`). Teste: `node tests/centro.test.mjs`.
+O jogador pilota a moto, desce quando quiser, entra em carros, anda a pé, soca, atira, é procurado pela polícia, ganha e gasta dinheiro e faz missões. O menu inicial tem **Garibaldi Livre** (o mundo aberto, com o dinheiro guardado), **Missões** (cada uma com "Jogar") e "Começar do zero". O dinheiro de cada missão vai para Garibaldi Livre. No endereço, `?direto` pula o menu e começa a primeira missão; `?livre` abre sem missão. **É tudo invenção**: histórias, personagens, loja de armas, oficina, hospital e delegacia não representam ninguém nem nenhum endereço da cidade. A exceção é o Bar do Chuvisco, que existe (ver abaixo). Sem sangue.
+
+Regra e desenho são separados. As regras não usam Three.js e são testadas em `node tests/jogo.test.mjs`:
+
+- `src/missoes.js`: as seis missões (`MISSOES`), cada uma com começo, passo, texto e alvo; a ordem da lista é a do menu. **Missão nova entra aqui.** A 1, "Caça a vítima": ir pela Buarque até achar a vítima, que anda na calçada leste perto do nº 3324 (`PONTO`, em `src/jogo.js`; os textos não citam o lugar); parar perto; controlar o garupa; acertar várias vezes; voltar para a moto e despistar a polícia. A 2, "Uma cerveja no Chuvisco": ir ao bar, sentar, pedir, tomar em cinco goles e pagar.
+- `src/armas.js`: tabela `ARMAS` (dano, cadência, pente, abertura, preço), pontaria contra gente e carros e o arsenal do jogador. Quantos tiros cada um aguenta: `vida` em `src/jogo.js` (vítima 170, pedestre 60, policial 90; a pistola tira 22).
+- `src/policia.js`: quanto cada crime pesa (`CRIMES`), o calor de cada estrela (`ESTRELAS`), quantas viaturas vêm (`TROPA`), quanto tempo fora de vista até desistirem e como cada policial age.
+- `src/empina.js`: empinar (`Shift` + `W`). `EMPINA` tem o ângulo de equilíbrio e a velocidade a partir da qual a roda sobe menos; `PREMIO`, quanto vale uma empinada longa. Não capota sozinha.
+- `src/queda.js`: o tombo. `QUEDA.bate` é a batida que derruba (10,5 m/s, uns 38 km/h) e `QUEDA.empinado`, a mesma com a roda no alto. Contra carro, o corpo passa por cima; contra parede, volta e cai de costas; entalar entre dois carros também conta (`s.pico`, em `src/main.js`). O garupa cai junto, levanta e sobe de novo quando a moto está em pé. Teste: `node tests/tombo.test.mjs`.
+- `src/bar.js`: a cena da cerveja, fase por fase (`TEMPO`), preço, goles e quantas o garçom serve (`BAR`). `src/mesa.js` desenha: porta, garçom, garrafa, copo e a câmera da cena. **Fato:** o Bar do Chuvisco existe, na R. Buarque de Macedo, 3184; a fachada veio do Gariba City. **Invenção:** o garçom, as falas, o preço, a mesa e o que há dentro. Funciona também fora da missão.
+- `src/gente.js`: andar, correr, fugir, levar golpe e cair. `src/carro.js`: física do carro (`FORCA`: velocidade e arrancada de cada modelo) e o motorista automático. `src/nav.js`: rede de ruas para a polícia, os carros que passeiam e o GPS.
+
+Desenho e junção:
+
+- `src/jogo.js` junta tudo: quem o jogador é agora (`J.modo`: moto, carro ou pe), colisões, tiros, viaturas, explosões, lugares (`LUGARES`), itens na calçada (`PEGAR`) e a câmera a pé e no carro.
+- `src/boneco.js`: poses do corpo (mirar, socar, sentir, cair, garupa, subir e descer da moto) e as formas das armas. O jogador e a polícia usam o modelo do piloto; os pedestres, os da avenida.
+- `src/tela.js`: estado, minimapa com rota, avisos, legenda de quem fala (`fala`), faixa de fim de missão (`resultado`), loja e menu (mapa, missões, opções, controles). O jogo salvo e as opções ficam no navegador (`localStorage`).
+
+Sons: `src/sons.js` toca as gravações de `assets/sons.wav` e `assets/sons_lacos.wav` com lugar, distância, atraso e o eco das fachadas. São gravações reais em domínio público (CC0), recortadas e equilibradas por `tools/build_sons.py`; origem em `assets/sons_LICENSE.md`. Fim de missão, garrafa, copo, gole e a moto raspando no chão são sintetizados no próprio arquivo (`feitos`), sem gravação. No som da moto (`src/engine.js`), a gravação passa por um equalizador antes da saturação: quase toda a energia dela fica abaixo de 250 Hz, que caixa pequena não toca. O áudio começa no primeiro clique ou tecla, exigência dos navegadores.
+
+Rua Buarque de Macedo: é a do **Gariba City**, trazida para o mapa daqui, da altura da VIPO até a Rua Júlio de Castilhos. Os dois jogos partem do OpenStreetMap, então a rua cai no mesmo lugar e só a origem das coordenadas muda (`x - 903,21`, `z - 277,15`). Tudo se mede em `s`, metros ao longo da rua, a mesma conta do Gariba City (0 na VIPO, 87 na Av. Independência, 335 na Praça das Rosas).
+
+- `src/rua.js`, sem Three.js: a curva do eixo, as larguras (`HALF`, `CALCADA`), a boca das ruas laterais (`tracaRua`) e o perfil de altura (`nivelaRua`, com a tabela `PERFIL`). Teste: `node tests/rua.test.mjs`.
+- `src/fachadas.js`: a lista das casas (cor, andares, janelas, letreiros, posição). **É aqui que se corrige uma fachada**; os campos estão explicados no topo do arquivo. Uma fachada copiada do Gariba City (`js/fachadas.js`) funciona sem mudar nada.
+- `src/lugares.js`: prédios modelados a partir de foto: Café Luna Park, Óli, Disco Center, Casa Deconto com a Farmácia São João, e a Praça do Pacômio com o busto. A **Lotérica Debiasi** (nº 3324, só cenário) e o sobrado ao lado, com a barbearia, a Talismã e a Realce, são deste jogo: cores, vãos, letreiros e o beco foram observados no Street View (imagens de junho de 2025, só como referência); medidas, interior e fundos são dedução.
+- `src/lojas.js`: janelas, portas, toldos, sacadas e letreiros em relevo, mesas, plantas e os interiores vistos pelo vidro. `src/letreiros.js`: a imagem do letreiro da Óli, enviada pelo Guilherme.
+- `src/texturas.js`: relevo do paralelepípedo e do ladrilho, buracos, reboco, luz dos postes (`uLuz`: cor e força) e o brilho dos letreiros à noite (`LUZ`). Os materiais daqui também recebem chuva, poças, oclusão e névoa, como o resto da cidade.
+- `src/buarque.js` junta tudo: paredes, telhados, piso, meio-fio (azul, cinza ou amarelo conforme o trecho, em `guia`), escola, postes e vasos. `FUROS` dá o lugar dos buracos; `LONGE`, a distância em que somem as peças miúdas.
+- Carros parados: `estaciona`, em `src/world.js`, com os modelos da frota.
+
+O que mudou em relação ao Gariba City: seis casas de esquina ficaram um pouco mais estreitas ou rasas, porque as laterais daqui têm outra largura; a altura do terreno segue o perfil de lá só perto da rua; a Praça das Rosas é a deste jogo; não vieram as entregas, as placas de história nem os cones do limite.
+
+Ao norte da Rua Júlio de Castilhos, aonde o Gariba City não vai, e na Casa Bellini, seguem as casas da rota "Passadas": `src/centro.js` tem a lista `CASAS` (cores, andares, vãos, coroamento) e `TRECHOS` (quem fica de cada lado, de sul para norte, e a largura); `src/casario.js` desenha. Referências, só para olhar: [rota Passadas](https://turismo.garibaldi.rs.gov.br/rotas-atrativos/passadas-a-arquitetura-do-olhar), [Garibaldi Vintage](https://www.garibaldi.rs.gov.br/noticias/garibaldi-vintage-ocorre-nesta-sexta-feira-e-promete-uma-noite-de-nostalgia-no-centro-historico), [Jornal do Comércio](https://www.jornaldocomercio.com/jornal-cidades/2025/08/1214665-confira-a-historia-das-casas-da-rota-passadas-em-garibaldi.html). Ali, larguras, fundos, alturas, posição exata das casas e dos móveis e as casas sem nome (`n`) são dedução. O mapa marca asfalto ao norte da Av. Presidente Vargas; o certo é paralelepípedo, confirmado por quem mora lá (`planCentro`). O mapa foi estendido 50 m a oeste e 70 m ao norte (`GROW_W`, `GROW_N` em `tools/build_map.py`). O Café Luna Park não está no OpenStreetMap: o ponto foi somado em `tools/build_map.py`. Testes: `node tests/centro.test.mjs` e `node tests/luna.test.mjs`.
 
 Praça das Rosas (nome oficial: Praça Loureiro da Silva): `src/praca.js`, modelo próprio a partir de fotos públicas, só como referência ([Portal Adesso, 2025](https://www.portaladesso.com.br/noticias/18490/adeus-ao-posto-de-combustivel-secretaria-anuncia-projeto-de-nova-praca-das-rosas.html), [2018](https://www.portaladesso.com.br/noticias/5264/cobertura-da-praca-loureiro-da-silva-ganha-extensao.html), [Turismo de Garibaldi](https://turismo.garibaldi.rs.gov.br/noticias/piccola-garibaldi-aberta-para-contemplacao)). `MID`, `IN` e `OUT` dão lugar e tamanho da cobertura; `PAREDAO`, o contorno da pedra. Medidas, posições, altura do paredão e canteiros de rosas são dedução. Níveis (`gradePraca` em `src/centro.js`): praça e Av. Presidente Vargas planas e juntas, travessa subindo até o Clube 31 de Outubro, mais alto; contado por quem mora lá, porque o relevo SRTM diz o contrário. `CLUBE` e `SUBIDA` ajustam o desnível (o tamanho é dedução) e `MESA`, o trecho elevado da avenida. A cobertura existe (confirmado em 29/12/2026), mas a prefeitura anunciou a retirada. Teste: `node tests/praca.test.mjs`.
+
+Lugares conhecidos: `src/pontos.js` tem a tabela `PONTOS` (nome, endereço real, posição e a nota do que não é igual ao de verdade), escolhe que prédio do mapa vira cada um (`PREDIOS`) e acrescenta os que faltam no OpenStreetMap; `src/marcos.js` desenha as vinícolas, os mercados, o Jardim Gastronômico e a barragem; `src/bares.js`, os bares, os bombeiros e o posto; `src/lote.js` tem as ferramentas e os letreiros, todos numa textura só (`Letreiros`). Teste: `node tests/pontos.test.mjs`. No jogo, menu > Lugares lista todos e marca a rota. São só cenário: nenhuma missão usa os lugares desta tabela, e os nomes são texto simples, sem copiar logotipo.
+
+| Lugar | Endereço | Visto da rua (fato) | Dedução |
+| --- | --- | --- | --- |
+| Cooperativa Vinícola Garibaldi | Av. Independência, 845 | pórtico preto, empenas de telha, janelas ocre, telhados escuros atrás | medidas, tanques de aço, galpões da Rio Branco |
+| Vinícola Peterlongo | R. Manoel Peterlongo Filho, 216 | torre creme com arquinhos e escadaria, nome no telhado, muro de pedra com balaústres, portaria | laterais dos pavilhões, fundos |
+| Boulevard Garibaldi e Caitá | Av. Rio Branco, 210 | bloco cinza com dois andares de vitrine, praça coberta de estrutura branca, armazém de telha | lojas sem nome conhecido (genéricas), em que parede ficam Santa Gula e Bazilio |
+| Jardim Gastronômico | R. Buarque de Macedo, 3038 | arco de ferro com placa oval, corredor de ardósia, vasos | o pátio dos fundos |
+| Super Apolo | R. João Pessoa, 58 | garagem coberta de chapa, pavilhão de telhado em arco | fundos |
+| Cairú do Centro | Tv. Raul Cisiloto, 120 | testeira de chapa sobre as vagas, tijolo e vidro | laterais |
+| Passeio da Barragem | R. Ercílio José Flores | ponte de pedra do trem, passarela de madeira, pórtico de toras | altura e largura da ponte (`PONTE`), lugar do pórtico e dos bancos |
+| Bar do Rica | R. General Osório, 78 | sobrado branco, cobertura marrom, treliça com a placa, pátio coberto | fundos |
+| Corpo de Bombeiros | R. General Osório, 83 | dois andares brancos com faixas vermelhas, garagem ao lado | viatura, mastro |
+| Marubas Café | Av. Independência, 232 | **fechado**: salão de vidro e testeira de madeira de uma foto pública de 2019, casa de cima de uma imagem de 2011 | o pátio lateral; hoje há um prédio de vidro no lugar |
+| Bar do Contini e Posto Fanti | R. João Pessoa, 255 | casinha de telha com toldo cinza e mesas vermelhas; cobertura amarela, totem na esquina | loja e lavagem, preços |
+| Trinker Cervejaria | R. Heitor Mazzini, 55 | parede de blocos de pedra, arco de vidro, neon verde | **o lugar**: o endereço fica 250 m além da borda oeste do mapa; aqui está na Rua Borges de Medeiros |
+
+Referências, só para olhar: Google Street View (2011 e 2025) e fotos públicas do Google Maps, vistas em 29/12/2026. A Piccola Garibaldi fica na Praça das Rosas (`src/praca.js`).
 
 Frentistas: `src/frentistas.js`. `ROUNDS` são as rondas (paradas em metros dentro do posto); eles desviam da moto e nunca saem do terreno. O teste `node tests/frentistas.test.mjs` monta o posto e confere isso com 400 passagens de moto.
 

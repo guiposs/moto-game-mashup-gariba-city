@@ -41,15 +41,15 @@ export function createBike(model, person, { contact: shade = true, maps } = {}) 
   return {
     root, susp, pipe, lamp, dash, mirrors, pilot, rider: pilot.mesh,
     /** v em m/s, com sinal. Devolve o erro de alcance do piloto (m), usado no teste. */
-    update({ steerAngle, lean, spin, v, gas, brake, offroad, dt, rpm = 0, gear = 1, first = false, slide = 0, slip = 0, rear = spin, front: lever = brake, y = 0, pitch = 0, air = 0, bump }) {
+    update({ steerAngle, lean, spin, v, gas, brake, offroad, dt, rpm = 0, gear = 1, first = false, slide = 0, slip = 0, rear = spin, front: lever = brake, y = 0, pitch = 0, air = 0, emp = 0, bump }) {
       dash.update({ kmh: Math.abs(v) * 3.6, rpm, g: v < -.1 ? 'R' : Math.abs(v) < .3 && !gas ? 'N' : gear, brake: lever, dt });
       if (tail) tail.emissiveIntensity = FINISH.LanternaVermelha.glow * (brake ? 5 : 1); // luz de freio
       steer.quaternion.copy(rake).multiply(turn.setFromAxisAngle(Y, steerAngle)); // gira no eixo inclinado do garfo
       front.rotation.x = tip + spin; back.rotation.x = rear;
-      susp.update({ v: v * Math.cos(slip), lean, y, pitch, bump, dt }); if (contact) { contact.position.y = .06 - air; contact.material.opacity = Math.max(0, 1 - air / 1.5); } flex(susp.front.c, susp.rear.c); const { h, dive } = susp.pose;
+      susp.update({ v: v * Math.cos(slip), lean, y, pitch, bump, dt }); if (contact) { contact.position.y = .06 - air; contact.material.opacity = Math.max(0, 1 - air / 1.5 - emp * 2.4); } flex(susp.front.c, susp.rear.c); const { h, dive } = susp.pose;
       const roll = body.rotation.z = -lean - pilot.tilt; body.rotation.x = dive; body.position.set(-Math.sin(roll) * h, Math.cos(roll) * h, 0); body.updateWorldMatrix(true, false); lamp.shadow.camera.up.setFromMatrixColumn(body.matrixWorld, 1); lamp.shadow.camera.up.y += 2; // e o facho rola só um terço da inclinação
       const aim = steerAngle + lean * .25; root.worldToLocal(lamp.getWorldPosition(lamp.target.position)).add(turnTo.set(Math.sin(aim) * 10, -.12, Math.cos(aim) * 10)); // farol de curva: olha um pouco para dentro
-      return pilot.update({ steerAngle, lean, spin, v, gas, offroad: offroad || air > .1, roll, grips, dt, first, slide, slip, h, dive });
+      return pilot.update({ steerAngle, lean, spin, v, gas, offroad: offroad || air > .1, roll, grips, dt, first, slide, slip, h, dive, emp });
     },
   };
 }

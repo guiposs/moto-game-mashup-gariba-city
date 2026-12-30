@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s -G \"https://nominatim.openstreetmap.org/search\" -A \"street-map-game/1.0\" --data-urlencode \"q=Rua Buarque de Macedo, Garibaldi, RS\" --data \"format=json&limit=10\")",
+      "WebSearch",
+      "mcp__claude-in-chrome__navigate",
+      "WebFetch(domain:www.jornaldocomercio.com)",
+      "Bash(mv osm.json dados/osm.json)",
+      "Bash(PYTHONIOENCODING=utf8 python -)",
+      "Bash(python -)",
+      "Bash(node --check js/jogo.js)",
+      "Bash(node --check js/cidade.js)",
+      "Bash(pwd -W)",
+      "PowerShell(Get-Content .claude\\\\launch.json; Get-Content dados\\\\gerar_mapa.py -Encoding UTF8; $t=[IO.File]::ReadAllText\\(\"$pwd\\\\js\\\\mapa.js\"\\); $t.Substring\\(0,1800\\); '.....'; $t.Substring\\($t.Length-1200\\))",
+      "Bash(node --check js/teste-rapier.js)",
+      "WebFetch(domain:poly.pizza)"
+    ]
+  }
+}

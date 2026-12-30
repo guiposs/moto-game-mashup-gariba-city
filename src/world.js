@@ -3,23 +3,28 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { createWater, NO_MIRROR } from './water.js';
 import { bakeOcclusion, bakeLamps } from './ao.js';
 import { LAMPS } from './night.js';
-import { wetU, wetGLSL } from './wet.js';
+import { RUIDO, wetU, wetGLSL } from './wet.js';
 import { createStatue } from './statue.js';
 import { createForest } from './forest.js';
 import { CAIRU, buildCairu } from './cairu.js';
 import { RODO, buildRodoviaria } from './rodoviaria.js';
 import { ESTACAO, buildEstacao } from './estacao.js';
 import { POSTO, buildPosto } from './posto.js';
-import { LUNA, buildLuna } from './luna.js';
-import { CASAS, HALF as RUA_HALF, MESA, gradePraca, planCentro } from './centro.js';
+import { CASAS, MESA, gradePraca, planCentro } from './centro.js';
+import { CALCADA, HALF as RUA_HALF, PEDRA, RUA, axis, nivelaRua, tracaRua } from './rua.js';
+import { buildBuarque, guia } from './buarque.js';
+import { daCidade, postes } from './texturas.js';
 import { PRACA_COR, buildPraca } from './praca.js';
 import { RUA_COR, buildCasa, buildMobilia } from './casario.js';
 import { gradeYard } from './patio.js';
 import { gradeRoads } from './grade.js';
 import { createVerge } from './verge.js';
-import { alignLots, aprons, clearMill, clearPosto, intrusion, walk, widenAvenue } from './lots.js';
+import { WALKS, alignLots, aprons, clearMill, clearPosto, intrusion, walk, widenAvenue } from './lots.js';
 import { createSidewalk, ROAD, TOP } from './sidewalk.js';
 import { planAvenue, parkCars, outline, HALF, LANES, PARK, PATH } from './avenue.js';
+import { avisos, plantaPontos, quadros } from './pontos.js';
+import { COR, COR_SUPERFICIE } from './lote.js';
+import { buildMarcos } from './marcos.js';
 import { MODELS } from './fleet.js';
 import { buildBarriers } from './barrier.js';
 import { glowing } from './parts.js';
@@ -38,12 +43,11 @@ const ACCENT = ['#2f7d6b', '#a03a28', '#2c5c94', '#e09a2b', '#6b4a7d'];
 const GLASS = '#a5dcee', GLASS2 = '#8ccbe2', SHOP = '#8ccbe3', WHITE = '#fffaf0', STONE = '#9a938a';
 
 // Só lugares públicos/comerciais do OpenStreetMap; nomes de casas particulares ficam de fora.
-// goal: conta como ponto da cidade a descobrir.
+// goal: conta como ponto da cidade a descobrir. Os que têm modelo em marcos.js e bares.js estão em pontos.js.
 const PLACES = [
-  [/^Cooperativa Vin[ií]cola Garibaldi$/i, 'Vinícola Garibaldi', '#6d1f35', true], [/Vinícola Peterlongo/, 'Vinícola Peterlongo', '#234a37', true],
-  [/^Caitá/, 'Caitá Supermercados', '#c23a2b', true], [/^Supermercado Coop/, 'Supermercado Cairú', '#1f7a4a', true],
+  [/^Supermercado Coop/, 'Supermercado Cairú', '#1f7a4a', true],
   [/^Igreja Santo Ant/, 'Igreja Santo Antônio', null, true], [/^Estátua de Gius/, 'Estátua de Giuseppe Garibaldi', null, true],
-  [/^Maria Fumaça/, 'Maria Fumaça', null, true], [/^Praça Martini/, 'Praça Martini & Rossi', null, true], [/^Parque da Barragem/, 'Parque da Barragem', null, true],
+  [/^Maria Fumaça/, 'Maria Fumaça', null, true], [/^Praça Martini/, 'Praça Martini & Rossi', null, true],
   [/^FISUL/, 'FISUL', '#25508f', true], [/^Estação Rodo/, 'Rodoviária', '#2c5c94', true], [/^Praça das Rosas/, 'Praça das Rosas', null, true],
   [/^Tramontina Garibaldi/, 'Tramontina', '#22479b'], [/^Centro Logístico/, 'Tramontina', '#22479b'], [/^EMEF/, 'EMEF Visconde de Cairu', '#2f7d6b'],
   [/^Panvel/, 'Panvel', '#2465ad'], [/^Mercado Orta/, 'Mercado Ortafruti', '#3b8a3e'], [/^Lojas Certel/, 'Lojas Certel', '#1c6b46'],
@@ -59,9 +63,9 @@ for (const c of WOOD) SURF[c] = ID.wood;
 for (const c of ['#8fa3ad', '#7d97a6', CAIRU.fascia]) SURF[c] = ID.metal;
 SURF[CAIRU.brick] = ID.brick; SURF[CAIRU.zinc] = ID.metal; for (const c of ['tray', 'pane', 'ledge']) SURF[CAIRU[c]] = ID.smooth; SURF[CAIRU.glass] = ID.shop; SURF[RODO.glass] = SURF[ESTACAO.glass] = ID.window; for (const c of ['tile', 'tile2']) SURF[ESTACAO[c]] = ID.tile; SURF[ESTACAO.curb] = ID.stone; SURF[ESTACAO.pave] = ID.slab; for (const c of ['brown', 'green', 'steel']) SURF[ESTACAO[c]] = ID.smooth; SURF[ESTACAO.door] = ID.wood;
 SURF[POSTO.floor] = ID.asphalt; SURF[POSTO.glass] = ID.shop; for (const c of ['blue', 'green', 'dark', 'steel', 'panel', 'light']) SURF[POSTO[c]] = ID.smooth;
-SURF[LUNA.roof] = ID.tile; for (const c of ['wood', 'pot']) SURF[LUNA[c]] = ID.smooth;
 for (const c of Object.values(CASAS)) if (c.roof) SURF[c.roof] ??= parseInt(c.roof.slice(1, 3), 16) - parseInt(c.roof.slice(5), 16) > 24 ? ID.tile : ID.metal; // avermelhado: telha; cinza: zinco
-for (const c of ['ouro', 'aco']) SURF[PRACA_COR[c]] = ID.smooth; SURF[PRACA_COR.topo] = ID.grass; SURF[RUA_COR.piso] = ID.checker; for (const c of ['iron', 'bench', 'table', 'pot']) SURF[RUA_COR[c]] = ID.smooth;
+for (const c of ['ouro', 'aco']) SURF[PRACA_COR[c]] = ID.smooth; SURF[PRACA_COR.topo] = ID.grass; for (const c of ['iron', 'bench', 'table', 'pot']) SURF[RUA_COR[c]] = ID.smooth;
+for (const [k, l] of Object.entries(COR_SUPERFICIE)) for (const c of l) SURF[COR[c]] ??= ID[k]; // lugares conhecidos (marcos.js e bares.js)
 const GLOSS = 1; // brilho geral: 0 deixa tudo fosco, 1 usa o mapa de rugosidade
 const AO = 1; // oclusão de ambiente: 0 desliga, 1 é o normal
 const aoU = { uOcc: { value: null }, uGround: { value: null }, uRect: { value: null }, uGrid: { value: null }, uGlowMap: { value: null }, uGlow: GLOW, uLamps: { value: null }, uLampOn: LAMPS }; // preenchido no fim de buildWorld
@@ -108,12 +112,7 @@ function noisy(material, kind, maps) {
         varying vec3 vNoiseP; varying vec3 vWN; flat varying int vSurf; uniform sampler2DArray uMaps; uniform float uSizes[${SIZES.length}]; uniform float uPower;
         varying float vAo; uniform sampler2D uOcc; uniform sampler2D uGround; uniform vec4 uRect; uniform vec2 uGrid; uniform vec3 uSunDir; uniform float uScatter; uniform sampler2DArray uGlowMap; uniform float uGlow, uLampOn; uniform sampler2D uLamps;
         uniform vec4 uNoise; uniform vec3 uTint;
-        float nHash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-        float nVal(vec3 p) {
-          vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.);
-          return mix(mix(mix(nHash(i), nHash(i + e.yxx), f.x), mix(nHash(i + e.xyx), nHash(i + e.yyx), f.x), f.y),
-                     mix(mix(nHash(i + e.xxy), nHash(i + e.yxy), f.x), mix(nHash(i + e.xyy), nHash(i + e.yyy), f.x), f.y), f.z);
-        }
+        ${RUIDO}
         ${wet.head}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float patches;
@@ -123,7 +122,6 @@ function noisy(material, kind, maps) {
           // o grão some com a distância, senão cintila
           float px = max(length(dFdx(g)), length(dFdy(g))), grain = (nVal(g) - .5) * (1. - smoothstep(.35, 1.1, px));
           diffuseColor.rgb = mix(diffuseColor.rgb, uTint * (.35 + dot(diffuseColor.rgb, vec3(.6))), uNoise.y * smoothstep(.45, .8, patches));
-          if (vSurf == ${ID.checker}) diffuseColor.rgb *= mix(.93, mod(floor(vNoiseP.x / .4) + floor(vNoiseP.z / .4), 2.) < .5 ? .76 : 1.1, 1. - smoothstep(.4, 1., length(fwidth(vNoiseP.xz)) / .4));
           diffuseColor.rgb *= 1. + (patches - .5) * uNoise.y * 1.6 + grain * uNoise.w * 1.6;
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -275,10 +273,10 @@ function resample(p, step) {
 
 export function buildWorld(map, scene, maps, sky, renderer) {
   const yard = gradeYard(map); // antes de tudo: muda relevo, rua e pista da estação
-  clearMill(map); clearPosto(map); widenAvenue(map, AV); gradeRoads(map, yard, AV); gradePraca(map);
+  clearMill(map); clearPosto(map); widenAvenue(map, AV); tracaRua(map); gradeRoads(map, yard, AV); if (map.tracada) nivelaRua(map, axis(map)); gradePraca(map);
   const centro = planCentro(map); // casas da Rua Buarque de Macedo
-  alignLots(map, b => b.casa || /^Cooperativa Agrícola Cair/.test(b.n) || yard?.has(...b.p[0])); // a Cairú e a estação têm modelo próprio, já no lugar
-  sunU.uSunDir.value = sky.sun; aoU.uGlowMap.value = glowMaps(maps.anisotropy);
+  plantaPontos(map); alignLots(map, b => b.casa || b.fixo || /^Cooperativa Agrícola Cair/.test(b.n) || yard?.has(...b.p[0])); const lugares = quadros(map); // a Cairú e a estação têm modelo próprio, já no lugar
+  sunU.uSunDir.value = sky.sun; aoU.uGlowMap.value = glowMaps(maps.anisotropy); daCidade({ uOcc: aoU.uOcc, uGround: aoU.uGround, uRect: aoU.uRect, uGrid: aoU.uGrid, uLamps: aoU.uLamps, ...sunU });
   const nearRoad = roadFinder(map.roads), lakes = map.areas.filter(a => a.k === 'water');
   // Aterro: rua, trilha ou trilho que atravessa a água fica seco
   const causeway = (x, z) => nearRoad(x, z, 8)?.d < 2.5 || map.rails.some(p => p.some((q, i) => i && closestOnSeg(x, z, p[i - 1], q).d < 5));
@@ -287,7 +285,7 @@ export function buildWorld(map, scene, maps, sky, renderer) {
   const H = heightFn(map), X1 = map.x0 + (map.nx - 1) * map.cell, Z1 = map.z0 + (map.nz - 1) * map.cell;
   const bounds = { x0: map.x0 + 6, x1: X1 - 6, z0: map.z0 + 6, z1: Z1 - 6 };
   const inMap = (x, z) => x > map.x0 && x < X1 && z > map.z0 && z < Z1;
-  const solids = [], covers = [], roofs = [], trees = [], landmarks = [], heads = []; // heads: lâmpadas dos postes [x, z]; roofs: coberturas abertas { p, y } onde não chove
+  const solids = [], covers = [], roofs = [], trees = [], landmarks = [], heads = []; // heads: lâmpadas dos postes [x, z, y?, tipo?] (ver postes, em texturas.js); roofs: coberturas abertas { p, y } onde não chove
   const std = (kind, o) => noisy(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), kind, maps);
   const B = new Batch(), D = new Batch(), details = [], pavement = [], layers = [0, 1, 2, 3, 4, 5].map(() => new Batch()), OFF = [.06, .1, .13, .16, .2, TOP + .02], pave = createSidewalk(nearRoad); // 5: canteiro central
   const G = (x, z, o = 0) => [x, H(x, z) + o, z];
@@ -301,9 +299,11 @@ export function buildWorld(map, scene, maps, sky, renderer) {
   if (yard) { const main = blds.indexOf(depot.find(b => b.area > 200)); stop = buildEstacao({ B, D, H, scene, ribbon, solids, covers, roofs, trees, heads, yard, nearRoad }, map.buildings[main].p, map.rails.find(p => p.length > 12 && p.some(q => yard.has(...q)))); }
   places();
   for (const b of blds) if (!depot.includes(b)) building(b);
-  sidewalks(); if (centro) buildMobilia({ B, D, H, solids, heads, free: (x, z) => !pave.open(x, z) && !(nearRoad(x, z, 1)?.d < .05) && !collides(x, z) }, centro);
+  const buarque = centro && buildBuarque({ B, scene, H, solids, heads, trees, pavement, details, espelho: NO_MIRROR }, centro); // a rua do Gariba City
+  const vagas = buildMarcos({ B, D, H, scene, ribbon, solids, roofs, covers, trees, heads, details, calcada, passeio: q => pave.pad(q) }, lugares); // lugares conhecidos: antes das calçadas, que abrem espaço para as entradas
+  sidewalks(); buarque?.fecha(); if (centro) buildMobilia({ B, D, H, solids, heads, free: (x, z) => !pave.open(x, z) && !(nearRoad(x, z, 1)?.d < .05) && !collides(x, z) }, centro);
   if (centro?.praca) buildPraca({ B, D, H, scene, solids, roofs, heads, trees, flat, piso: (q, color) => { for (let i = 2; i < q.length; i++) layers[5].tri(G(...q[0], OFF[5]), G(...q[i - 1], OFF[5]), G(...q[i], OFF[5]), color, [0, 1, 0]); } }, centro.praca);
-  const parked = parkCars(plan, { nearRoad, open: (x, z) => pave.open(x, z), free: (x, z) => !wet(x, z) && !collides(x, z), random: rng(2024), models: Object.entries(MODELS).map(([name, m]) => ({ name, ...m })) });
+  const parked = parkCars(plan, { nearRoad, open: (x, z) => pave.open(x, z), free: (x, z) => !wet(x, z) && !collides(x, z), random: rng(2024), models: Object.entries(MODELS).map(([name, m]) => ({ name, ...m })) }); if (centro) parked.push(...estaciona(centro.C)); parked.push(...vagas.map(sorteia(rng(911))));
   buildBarriers({ B, D, H, scene, bounds, roads: map.roads, solids, floor: (x, z) => pave.height(x, z), free: (x, z) => !wet(x, z) && !lakes.some(a => inside(x, z, a.p)) && !solids.some(p => inside(x, z, p)) });
   greenery();
 
@@ -311,17 +311,32 @@ export function buildWorld(map, scene, maps, sky, renderer) {
   B.build(wallMat, scene, true); D.build(wallMat, scene, true, details);
   // Janelas, floreiras e afins somem longe: ali são menores que um pixel ou dois
   for (const m of details) { m.geometry.computeBoundingSphere(); m.layers.set(NO_MIRROR); }
-  const lod = eye => { forest.update(eye); verge.update(eye); for (const m of details) { const b = m.geometry.boundingSphere; m.visible = b.center.distanceTo(eye) - b.radius < DETAIL; } };
+  const lod = eye => { forest.update(eye); verge.update(eye); for (const m of details) { const b = m.geometry.boundingSphere; m.visible = b.center.distanceTo(eye) - b.radius < (m.userData.longe ?? DETAIL) * lod.fator; } }; lod.fator = 1; // qualidade menor encurta o alcance dos detalhes
   layers.forEach((l, i) => l.build(std('road', { polygonOffset: true, polygonOffsetFactor: -i - 1, polygonOffsetUnits: -(i + 1) * 2 }), scene, false, pavement));
   const ao = bakeOcclusion(map, solids, covers, trees);
   aoU.uOcc.value = ao.occ; aoU.uGround.value = ao.ground; aoU.uRect.value = ao.rect; aoU.uGrid.value = ao.grid; aoU.uLamps.value = bakeLamps(map, heads, roofs.map(({ p, y }) => { const c = [0, 1].map(k => p.reduce((s, q) => s + q[k], 0) / p.length); return { p, h: y - H(...c) }; }));
+  postes(heads.map(([x, z, y, tipo = 1]) => [x, y ?? H(x, z) + 7, z, tipo]).filter(q => q[0] < -690), map.x0, map.z0, 330, 560); // os mesmos postes, para os materiais da Buarque
   // Só o que está perto da margem entra no reflexo do lago
   const waters = [], c = new THREE.Vector3(); scene.traverse(o => { if (o.far) waters.push(o); });
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!o.isMesh || o.far) return; const s = o.isInstancedMesh ? o.boundingSphere ?? (o.computeBoundingSphere(), o.boundingSphere) : o.geometry.boundingSphere ?? (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere); if (s.radius < 200 && waters.every(w => w.far(c.copy(s.center).applyMatrix4(o.matrixWorld)) - s.radius > 160)) o.layers.set(NO_MIRROR); });
   const solid = collider([...solids, ...parked.map(p => outline(p, -.08))]);
-  return { H, floor: (x, z) => pave.height(x, z), paved: (x, z) => pave.open(x, z) && !yard?.has(x, z), bounds, nearRoad, landmarks, trees, solid, wet, plan, parked, scatter: SCATTER, posto, shelter: { uLamps: aoU.uLamps, uGround: aoU.uGround, uRect: aoU.uRect, uGrid: aoU.uGrid }, lod, verge, pavement, stack: stop?.stack };
+  const wall = collider(solids.filter(p => [0, 1].some(k => { const v = p.map(q => q[k]); return Math.max(...v) - Math.min(...v) > 2.5; }))); // segura um tiro: prédios e muros, não postes, vasos e lixeiras
+  return { eixo: centro?.C, bar: buarque?.bar, wall, fixo: collider(solids), roads: map.roads, H, floor: (x, z) => pave.height(x, z), paved: (x, z) => pave.open(x, z) && !yard?.has(x, z), bounds, nearRoad, landmarks, trees, solid, wet, plan, parked, scatter: SCATTER, posto, shelter: { uLamps: aoU.uLamps, uGround: aoU.uGround, uRect: aoU.uRect, uGrid: aoU.uGrid }, lod, verge, pavement, stack: stop?.stack };
 
+  /** Põe um carro, sorteado pelo peso de cada modelo, numa vaga { x, z, h }. */
+  function sorteia(r) { const names = Object.entries(MODELS).filter(([, m]) => m.w), total = names.reduce((s, [, m]) => s + m.w, 0); return v => { let q = r() * total; const [model, m] = names.find(([, m]) => (q -= m.w) <= 0) ?? names[0]; return { model, ...v, l: m.l, wide: m.wide, c: 0, s: -99 }; }; }
+  /** Piso de praça ou de pátio de gente, na altura da calçada: q = quatro cantos em volta. */
+  function calcada(q, color) {
+    pave.pad(q); const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.ceil(Math.max(d(q[0], q[1]), d(q[3], q[2])) / 2.4), m = Math.ceil(Math.max(d(q[0], q[3]), d(q[1], q[2])) / 2.4), at = (i, j) => { const a = i / n, b = j / m, c = k => (q[0][k] * (1 - a) + q[1][k] * a) * (1 - b) + (q[3][k] * (1 - a) + q[2][k] * a) * b; return G(c(0), c(1), OFF[5]); };
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) layers[5].quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), color, [0, 1, 0]);
+  }
+  /** Carros parados na Buarque de Macedo, nos lados e trechos em que o Gariba City os põe. */
+  function estaciona(C) {
+    const r = rng(77), names = Object.entries(MODELS).filter(([, m]) => m.w), total = names.reduce((s, [, m]) => s + m.w, 0), out = [], perto = s => [99, 216, 243.5, 263, 314].some(q => Math.abs(q - s) < 5);
+    for (const [a, b, side] of [[116, 232, -1], [250, 306, 1], [346, 398, 1]]) for (let s = a; s < b; s += 6.1) { if (r() > .55 || perto(s)) continue; let q = r() * total; const [model, m] = names.find(([, m]) => (q -= m.w) <= 0) ?? names[0], [x, z] = C.P(s, side * (RUA_HALF - .22 - m.wide / 2)), u = C.dir(s); out.push({ model, x, z, h: Math.atan2(u[0], u[1]) + (r() - .5) * .04, l: m.l, wide: m.wide, c: 0, s: -99 }); }
+    return out;
+  }
   function collides(x, z) { return solids.some(p => inside(x, z, p)); }
   // O SRTM não separa água de margem: aqui o fundo desce e a margem sobe em relação ao nível (mediana dentro do lago)
   function carve(lake) {
@@ -365,7 +380,7 @@ export function buildWorld(map, scene, maps, sky, renderer) {
   }
 
   // ---------- ruas ----------
-  function ribbon(p, w, layer, color, caps = true, under = false) { // under: forro que não abre espaço na calçada
+  function ribbon(p, w, layer, color, caps = true, under = false) { // under: forro que não abre espaço na calçada; layer 'walk' só guarda a faixa de calçada e 'cut' só abre espaço nela
     const q = resample(p, 5), L = [], R = [];
     q.forEach((c, i) => {
       const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)];
@@ -374,13 +389,13 @@ export function buildWorld(map, scene, maps, sky, renderer) {
       L.push([c[0] + nx / l * m, c[1] + nz / l * m]); R.push([c[0] - nx / l * m, c[1] - nz / l * m]);
     });
     // calçada: só guarda a faixa, desenhada em sidewalks(); pistas, entradas e trilhos abrem espaço nela
-    const keep = layer === 'walk' ? pave.strip : under ? null : w >= 3 && layer < 4 || yard && w >= 2 && layer === 2 && yard.has(...p[0]) ? pave.cut : null, convex = v => { const s = v.map((a, i) => { const b = v[(i + 1) % 4], c = v[(i + 2) % 4]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); }); return s.every(k => k > 0) || s.every(k => k < 0); };
+    const only = layer === 'walk' || layer === 'cut', keep = layer === 'walk' ? pave.strip : layer === 'cut' ? pave.cut : under ? null : w >= 3 && layer < 4 || yard && w >= 2 && layer === 2 && yard.has(...p[0]) ? pave.cut : null, convex = v => { const s = v.map((a, i) => { const b = v[(i + 1) % 4], c = v[(i + 2) % 4]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); }); return s.every(k => k > 0) || s.every(k => k < 0); };
     for (let i = 1; i < q.length; i++) if (inMap(...q[i]) && inMap(...q[i - 1])) {
       const v = [L[i - 1], R[i - 1], R[i], L[i]]; if (keep) for (const k of convex(v) ? [v] : [[v[0], v[1], v[2]], [v[0], v[2], v[3]]]) keep(k);
-      if (layer !== 'walk') patch(...v);
+      if (!only) patch(...v);
     }
     if (keep && caps) for (const c of [q[0], q[q.length - 1]]) if (inMap(...c)) keep(Array.from({ length: 12 }, (_, k) => [c[0] + Math.cos(k * Math.PI / 6) * w / 2, c[1] + Math.sin(k * Math.PI / 6) * w / 2]));
-    if (layer === 'walk') return;
+    if (only) return;
     // onde o relevo dobra, divide o piso em pedaços menores: senão a grama ou a camada de baixo atravessa
     function patch(a, b, c, d, deep = 0) {
       const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], h = [a, b, c, d].map(q => H(...q)), ab = m(a, b), bc = m(b, c), cd = m(c, d), da = m(d, a), o = m(ab, cd);
@@ -394,16 +409,18 @@ export function buildWorld(map, scene, maps, sky, renderer) {
   }
   /** Piso elevado e meio-fio, no que sobrou das faixas depois de abrir ruas e entradas. */
   function sidewalks() {
-    const over = intrusion(map); for (const p of solids) if (!yard?.has(...p[0])) for (const q of aprons(over, p)) pave.pad(q); for (const h of centro?.houses ?? []) h.casa.pads.forEach(pave.pad); if (centro?.praca) for (const t of THREE.ShapeUtils.triangulateShape(centro.praca.map(q => new THREE.Vector2(...q)), [])) pave.pad(t.map(i => centro.praca[i]));
+    const over = intrusion(map); for (const p of solids) if (!yard?.has(...p[0])) for (const q of aprons(over, p)) pave.pad(q); for (const h of centro?.houses ?? []) h.casa.pads.forEach(pave.pad); centro?.pads.forEach(pave.pad); if (centro) for (const t of THREE.ShapeUtils.triangulateShape(centro.pacomio.map(q => new THREE.Vector2(...q)), [])) pave.pad(t.map(i => centro.pacomio[i])); if (centro?.praca) for (const t of THREE.ShapeUtils.triangulateShape(centro.praca.map(q => new THREE.Vector2(...q)), [])) pave.pad(t.map(i => centro.praca[i]));
     if (centro?.praca) centro.praca.forEach((a, i, p) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = 2.6 * Math.sign(signedArea(p)) / l, n = [(b[1] - a[1]) * k, (a[0] - b[0]) * k]; if (over([[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], n.map(v => v / 2.6))?.v > -2.5) pave.pad([a, b, [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]]); }); // a rua faz curva: calçada até encostar na praça // sem fresta de grama entre a calçada e as paredes
     const { pieces, edges } = pave.build(), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const old = (x, z) => centro && Math.hypot(x - centro.houses[0].casa.mid[0], z + 240) < 260 && centro.C.off([x, z]) < RUA_HALF + 3.4; // centro histórico: ladrilho xadrez e guia amarela
+    const old = (x, z) => x < -780 && centro && (centro.C.off([x, z]) < RUA_HALF + CALCADA + .3 && Math.abs(centro.C.at([x, z]) - centro.C.s0) > 1 || inside(x, z, centro.pacomio) || centro.pads.some(p => inside(x, z, p))); // Buarque de Macedo: ladrilho xadrez e meio-fio da cor do trecho
     const drape = (a, b, c, deep = 0) => { // divide onde o relevo dobra
       const e = [[a, b], [b, c], [c, a]].map(([p, q]) => ({ m: mid(p, q), d: Math.abs(H(...mid(p, q)) - (H(...p) + H(...q)) / 2) }));
-      if (deep < 3 && e.some(q => q.d > .03)) { const [x, y, z] = e.map(q => q.m); drape(a, x, z, deep + 1); drape(x, b, y, deep + 1); drape(z, y, c, deep + 1); drape(x, y, z, deep + 1); } else layers[0].tri(G(...a, TOP), G(...b, TOP), G(...c, TOP), centro?.praca && inside((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, centro.praca) ? PRACA_COR.rejunte : old((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3) ? RUA_COR.piso : '#d9d0bd', [0, 1, 0]);
+      const misto = deep < 3 && a[0] < -780 && new Set([a, b, c].map(q => !!old(...q))).size > 1; // na divisa entre os dois pisos, pedaços menores
+      if (misto || deep < 3 && e.some(q => q.d > .03)) { const [x, y, z] = e.map(q => q.m); drape(a, x, z, deep + 1); drape(x, b, y, deep + 1); drape(z, y, c, deep + 1); drape(x, y, z, deep + 1); } else { const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3], v = [a, b, c].map(q => G(...q, TOP)), praca = centro?.praca && inside(...m, centro.praca);
+        if (!praca && old(...m)) buarque.ladrilho(...v); else layers[0].tri(...v, praca ? PRACA_COR.rejunte : '#d9d0bd', [0, 1, 0]); }
     };
     for (const p of pieces) for (let i = 2; i < p.length; i++) drape(p[0], p[i - 1], p[i]);
-    for (const [a, b] of edges) { const q = resample([a, b], 2.5), n = [b[1] - a[1], 0, a[0] - b[0]]; for (let i = 1; i < q.length; i++) layers[0].quad(G(...q[i - 1], -.05), G(...q[i], -.05), G(...q[i], TOP), G(...q[i - 1], TOP), old(...a) && old(...b) ? RUA_COR.guia : CURB, n); }
+    for (const [a, b] of edges) { const q = resample([a, b], 2.5), n = [b[1] - a[1], 0, a[0] - b[0]]; for (let i = 1; i < q.length; i++) layers[0].quad(G(...q[i - 1], -.05), G(...q[i], -.05), G(...q[i], TOP), G(...q[i - 1], TOP), old(...a) && old(...b) ? guia(centro, mid(a, b)) : CURB, n); }
   }
   function dir(a, b) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return l > 1e-6 ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : null; }
 
@@ -417,12 +434,13 @@ export function buildWorld(map, scene, maps, sky, renderer) {
     for (const r of map.roads) {
       const main = r.w >= 7.5, small = r.w < 5;
       const tar = r.s === 'cobblestone' ? COBBLE : small ? '#b8ad98' : main ? '#5d636b' : '#777a7c';
-      if (walk(r)) { ribbon(r.p, r.w + walk(r) * 2, 'walk'); ribbon(r.p, r.w + .6, 0, tar, true, true); } // o forro fecha as frestas do asfalto e a quina com o meio-fio
+      if (walk(r)) { ribbon(r.p, r.w + walk(r) * 2, 'walk'); if (!r.rua) ribbon(r.p, r.w + .6, 0, tar, true, true); } // o forro fecha as frestas do asfalto e a quina com o meio-fio
+      if (r.rua && r.n === RUA) { ribbon(r.p, r.w, 'cut'); continue; } // o paralelepípedo dela está em buarque.js
       ribbon(r.p, r.w, main && !r.low ? 3 : 2, tar); // low: rua que chega na Buarque de Macedo, por baixo do paralelepípedo
       if (small || r.k === 'living_street' || r.s === 'cobblestone' || r.n === AV && r.one) continue; // a avenida tem pintura própria, abaixo
       // faixa tracejada: branca em mão única, amarela em mão dupla
       const q = resample(r.p, 3);
-      for (let i = 2; i < q.length; i += 3) if (inMap(...q[i]) && farCross(...q[i], 9)) {
+      for (let i = 2; i < q.length; i += 3) if (inMap(...q[i]) && farCross(...q[i], 9) && !(centro && !r.rua && q[i][0] < -780 && centro.C.off(q[i]) < 24)) {
         const d = dir(q[i - 1], q[i]); if (d) strip(q[i - 1], d, 3, .16, r.one ? WHITE : '#f4c430');
       }
     }
@@ -460,6 +478,8 @@ export function buildWorld(map, scene, maps, sky, renderer) {
       for (let i = 1; i < xs.length; i++) for (let j = 0; j < 4; j++) { const [a, b] = [xs[i - 1], xs[i]], [c, d] = [z - w / 2 + w * j / 4, z - w / 2 + w * (j + 1) / 4]; layers[5].quad(G(a, c, up(a)), G(b, c, up(b)), G(b, d, up(b)), G(a, d, up(a)), COBBLE, [0, 1, 0]); }
       pave.table = (x, q) => x > x0 && x < x1 && Math.abs(q - z) < w / 2 ? up(x) : 0;
     }
+    if (centro) for (const t of [-1, 0, 1]) ribbon(centro.C.cut(centro.C.s0, centro.C.s1).map(q => { const s = centro.C.at(q); return centro.C.P(s, t * 5.6); }), 5.8, 0, '#777a7c', false, true); // e o da Buarque vai de parede a parede, em três faixas
+    if (centro) ribbon(centro.C.cut(86, PEDRA + .1), RUA_HALF * 2, 3, '#5d636b', false, true); // asfalto da Independência até onde começa a pedra
     for (const j of centro?.cross ?? []) zebra(j.q, j.u, j.w, 2.6);
 
     for (const r of av) {
@@ -506,7 +526,7 @@ export function buildWorld(map, scene, maps, sky, renderer) {
       return e;
     });
     const o = obb(p), area = Math.abs(signedArea(p));
-    return { i, p, edges, front, o, area, k: b.k, n: b.n, casa: b.casa, fit: area / o.A, r: rng(i * 7919 + 13), sign: null };
+    return { i, p, edges, front, o, area, k: b.k, n: b.n, casa: b.casa, marco: b.marco, fit: area / o.A, r: rng(i * 7919 + 13), sign: null };
   }
 
   function places() {
@@ -525,18 +545,20 @@ export function buildWorld(map, scene, maps, sky, renderer) {
       if (goal && !done[label]) landmarks.push({ n: label, x: poi.x, z: poi.z, r: /Parque|Vinícola/.test(label) ? 75 : 48 });
       done[label] = true;
     }
+    landmarks.push(...avisos(lugares));
   }
 
   function building(b) {
     const { p, edges, o, r, front, area } = b, ys = p.map(q => H(...q)), low = Math.min(...ys) - .6;
     let y0 = H(...front.m) + SILL;
+    if (b.marco) return; // tem modelo próprio, em marcos.js ou bares.js
     if (b.k === 'roof') { canopy(o, Math.max(...ys) + 4.4, '#f4efe2'); return; }
     if (b.sign?.label === 'Rodoviária') return buildRodoviaria({ B, D, H, scene, ribbon, solids, covers, roofs }, p); // a plataforma coberta fica livre para a moto
     if (b.sign?.label === 'Posto SIM') { posto = buildPosto({ B, D, H, scene, ribbon, solids, roofs, heads }, p); return; } // o contorno é o terreno todo: o pátio fica livre
+    if (b.casa?.fachada) return; // desenhada em buarque.js
     solids.push(p);
     if (b === cairu) return buildCairu({ B, D, H, scene, prepare, flat, roof, ribbon, solids });
-    if (b.casa && !b.casa.luna) return buildCasa({ B, D, H, scene, flat, solids, street: e => { const q = nearRoad(e.m[0] + e.n[0], e.m[1] + e.n[1], 5, walk); if (!q) return false; const v = [q.x - e.m[0], q.z - e.m[1]]; return q.d < walk(q.road) + 2.6 && v[0] * e.n[0] + v[1] * e.n[1] > .3 * Math.hypot(...v); } }, b);
-    if (b.casa || b.sign?.label === 'Café Luna Park') return buildLuna({ B, D, H, scene, flat, roof, solids }, b);
+    if (b.casa) return buildCasa({ B, D, H, scene, flat, solids, street: e => { const q = nearRoad(e.m[0] + e.n[0], e.m[1] + e.n[1], 5, walk); if (!q) return false; const v = [q.x - e.m[0], q.z - e.m[1]]; return q.d < walk(q.road) + 2.6 && v[0] * e.n[0] + v[1] * e.n[1] > .3 * Math.hypot(...v); } }, b);
     if (b.sign?.label.startsWith('Igreja')) return church(b, y0, low);
     const winery = /Vin/.test(b.sign?.label || ''), big = area > 1100 && !/apart|residential/.test(b.k) && !/^Ed\. /.test(b.n);
     const tower = /apartments/.test(b.k) || /^Ed\. |Residencial/.test(b.n) || (!big && !b.sign && area > 330 && r() < (b.o.x < -450 ? .3 : .1));
@@ -682,7 +704,7 @@ export function buildWorld(map, scene, maps, sky, renderer) {
     for (let x = map.x0 + 10; x < X1; x += 24) for (let z = map.z0 + 10; z < Z1; z += 24) { const px = x + r() * 20, pz = z + r() * 20; if (r() < .62 && free(px, pz, 2.2)) put(px, pz, r() < .22 ? 1 : 0, .65 + r() * .55); }
 
     // Beira das ruas: fora de calçada, prédio, água, trilho e do pátio da estação
-    const bare = (x, z) => inMap(x, z) && !pave.open(x, z) && !pave.padded(x, z) && !yard?.has(x, z, .5) && !hitB({ x, z }, .25) && !lakes.some(a => inside(x, z, a.p)) && [0, 2, 3].every(c => !(nearRoad(x, z, 6, o => walk(o) === c)?.d < c + .1)) && !map.rails.some(p => p.some((q, i) => i && closestOnSeg(x, z, p[i - 1], q).d < 2.2));
+    const bare = (x, z) => inMap(x, z) && !pave.open(x, z) && !pave.padded(x, z) && !yard?.has(x, z, .5) && !hitB({ x, z }, .25) && !lakes.some(a => inside(x, z, a.p)) && [0, ...WALKS].every(c => !(nearRoad(x, z, 6, o => walk(o) === c)?.d < c + .1)) && !map.rails.some(p => p.some((q, i) => i && closestOnSeg(x, z, p[i - 1], q).d < 2.2));
     verge = createVerge({ scene, roads: map.roads.filter(o => o.k !== 'steps'), H, free: bare, random: rng(77), material: std('grass') });
 
     const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; const k = new THREE.Color(c), n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [k.r, k.g, k.b][i % 3]), 3)); g.deleteAttribute('uv'); return g; };

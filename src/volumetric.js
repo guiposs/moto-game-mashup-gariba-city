@@ -50,7 +50,7 @@ export function createVolumetric(renderer, sun, sunDir) {
 
   const mix = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: VS,
     uniforms: { tScene: { value: scene.texture }, tAir: { value: air.texture }, tDepth: depth, uRange: range, uStrength: strength, uAir: { value: new THREE.Vector2() },
-      uInv: march.uniforms.uInv, uPrev: { value: new THREE.Matrix4() }, uBike: { value: new THREE.Vector3() }, uBlur: { value: 0 }, uFocus: focus, uGrade: grade, uAspect: { value: 1 }, tHalo: { value: glowB.texture }, uHalo: halo },
+      uInv: march.uniforms.uInv, uPrev: { value: new THREE.Matrix4() }, uBike: { value: new THREE.Vector3() }, uBlur: { value: 0 }, uFocus: focus, uGrade: grade, uAspect: { value: 1 }, tHalo: { value: glowB.texture }, uHalo: { value: 1 } },
     fragmentShader: `varying vec2 uv_; uniform sampler2D tScene, tAir, tHalo; uniform float uHalo; uniform highp sampler2D tDepth; uniform vec2 uAir, uRange; uniform float uStrength, uBlur, uAspect, uFocus, uGrade; uniform mat4 uInv, uPrev; uniform vec3 uBike;
       ${BAYER}
       vec3 world(vec2 u, float z) { vec4 w = uInv * vec4(vec3(u, z) * 2. - 1., 1.); return w.xyz / w.w; }
@@ -82,8 +82,8 @@ export function createVolumetric(renderer, sun, sunDir) {
         vec3 c = texture2D(tScene, uv_).rgb;
         float z = texture2D(tDepth, uv_).r, d = metres(z); c = blurred(c, z, d);
         c += texture2D(tHalo, uv_).rgb * .7 * uHalo;
-        ivec2 q = ivec2(floor(uv_ * uAir - 1.5)), top = ivec2(uAir) - 1; vec3 s = vec3(0.); float n = 0.;
-        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { // 4x4 desfaz exatamente o pontilhado da etapa anterior
+        ivec2 q = ivec2(floor(uv_ * uAir - 1.5)), top = ivec2(uAir) - 1; vec3 s = vec3(0.); float n = 1e-5;
+        if (uStrength > 0.) for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { // 4x4 desfaz exatamente o pontilhado da etapa anterior
           vec4 a = texelFetch(tAir, clamp(q + ivec2(x, y), ivec2(0), top), 0); float w = 1. / (.02 + abs(a.a - d) / d); s += a.rgb * w; n += w;
         }
         gl_FragColor = vec4(c + s / n * uStrength * max(vec3(.12), 1. - c), 1.); // clareia menos o que já está claro: o céu não estoura
@@ -94,8 +94,10 @@ export function createVolumetric(renderer, sun, sunDir) {
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), march); quad.frustumCulled = false;
   const flat = new THREE.Scene(), cam = new THREE.Camera(), size = new THREE.Vector2(); flat.add(quad);
   const pass = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(flat, cam); };
-  const last = new THREE.Vector3(Infinity, 0, 0);
+  const last = new THREE.Vector3(Infinity, 0, 0), forca = mix.uniforms.uStrength = { value: 0 }; let leve = 0;
   return {
+    /** 0: tudo; 1: sem feixes de luz nem profundidade de campo, com menos suavização; 2: só a correção de cor. */
+    nivel(n) { if (n === leve) return; leve = n; const s = [4, 2, 0][n]; if (scene.samples !== s) { scene.samples = s; scene.dispose(); } }, get leve() { return leve; },
     halo, blur, focus, grade, strength, scene, air, march, mix, // expostos para testes no console
     resize() {
       renderer.getDrawingBufferSize(size); scene.setSize(size.x, size.y);
@@ -108,8 +110,9 @@ export function createVolumetric(renderer, sun, sunDir) {
       u.tShadow.value = sun.shadow.map.depthTexture; u.uInv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.uCam.value.copy(camera.position); u.uTime.value = performance.now() / 1000;
       range.value.set(camera.near, camera.far);
       const m = mix.uniforms; m.uBike.value.copy(bike); m.uBike.value.y += 1; m.uAspect.value = camera.aspect;
-      m.uBlur.value = dt > 0 && last.distanceTo(camera.position) < 5 ? blur.value / 60 / dt : 0; // mesmo rastro a 30, 60 ou 120 fps; nada em saltos de câmera
-      pass(march, air); if (halo.value > 0) { const b = bloom.uniforms; b.tIn.value = scene.texture; b.uPick.value = 1; b.uStep.value.set(1 / glowA.width, 0); pass(bloom, glowA); b.tIn.value = glowA.texture; b.uPick.value = 0; b.uStep.value.set(0, 1 / glowA.height); pass(bloom, glowB); } pass(mix, null); renderer.shadowMap.autoUpdate = auto;
+      const feixes = leve < 1 && strength.value > .02; forca.value = feixes ? strength.value : 0; focus.value = leve ? 0 : 1; const brilho = leve < 2 ? halo.value : 0; m.uHalo.value = brilho; // sem sol direto não há feixe a calcular
+      m.uBlur.value = leve < 2 && dt > 0 && last.distanceTo(camera.position) < 5 ? blur.value / 60 / dt : 0; // mesmo rastro a 30, 60 ou 120 fps; nada em saltos de câmera
+      if (feixes) pass(march, air); if (brilho > 0) { const b = bloom.uniforms; b.tIn.value = scene.texture; b.uPick.value = 1; b.uStep.value.set(1 / glowA.width, 0); pass(bloom, glowA); b.tIn.value = glowA.texture; b.uPick.value = 0; b.uStep.value.set(0, 1 / glowA.height); pass(bloom, glowB); } pass(mix, null); renderer.shadowMap.autoUpdate = auto;
       m.uPrev.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); last.copy(camera.position);
     },
   };

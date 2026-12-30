@@ -31,21 +31,21 @@ export function signedArea(p) {
   return s / 2;
 }
 
+const NADA = [];
 export class Grid {
   constructor(size) { this.size = size; this.m = new Map(); }
   add(item, x1, z1, x2, z2) {
     const s = this.size;
     for (let i = Math.floor(Math.min(x1, x2) / s); i <= Math.floor(Math.max(x1, x2) / s); i++)
       for (let j = Math.floor(Math.min(z1, z2) / s); j <= Math.floor(Math.max(z1, z2) / s); j++) {
-        const k = i + ',' + j;
-        this.m.has(k) ? this.m.get(k).push(item) : this.m.set(k, [item]);
+        const k = i * 65536 + j, l = this.m.get(k); // número, não texto: near é o caminho mais usado do jogo
+        l ? l.push(item) : this.m.set(k, [item]);
       }
   }
   near(x, z, r) {
-    const s = this.size, out = new Set();
-    for (let i = Math.floor((x - r) / s); i <= Math.floor((x + r) / s); i++)
-      for (let j = Math.floor((z - r) / s); j <= Math.floor((z + r) / s); j++)
-        for (const it of this.m.get(i + ',' + j) || []) out.add(it);
+    const s = this.size, i0 = Math.floor((x - r) / s), i1 = Math.floor((x + r) / s), j0 = Math.floor((z - r) / s), j1 = Math.floor((z + r) / s);
+    if (i0 === i1 && j0 === j1) return this.m.get(i0 * 65536 + j0) ?? NADA; // um quadrado só: sem repetidos
+    const out = new Set(); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = this.m.get(i * 65536 + j); if (l) for (const it of l) out.add(it); }
     return out;
   }
 }
@@ -58,13 +58,12 @@ export function roadFinder(roads) {
   }
   // d = distância até a borda da pista (negativa dentro dela)
   return (x, z, max = 40, ok = () => true) => {
-    let best = null;
+    let best = null, bx = 0, bz = 0, bd = max;
     for (const s of g.near(x, z, max + half)) {
-      if (!ok(s.road)) continue;
-      const c = closestOnSeg(x, z, s.a, s.b), d = c.d - s.road.w / 2;
-      if (d < max && (!best || d < best.d)) best = { ...s, x: c.x, z: c.z, d };
+      const { a, b, road } = s, dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(x - px, z - pz) - road.w / 2;
+      if (d < bd && ok(road)) { best = s; bx = px; bz = pz; bd = d; }
     }
-    return best;
+    return best && { ...best, x: bx, z: bz, d: bd };
   };
 }
 

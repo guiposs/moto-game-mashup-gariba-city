@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gariba City: teste de física</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","rapier":"https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/rapier.es.js"}}</script>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#b9cbd6;font-family:"Trebuchet MS","Segoe UI",sans-serif;color:#2a211a;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.cx{position:fixed;background:#f4eeda;border-radius:6px;padding:10px 14px;font-size:14px;line-height:1.5}
+#vel{left:18px;bottom:18px}#vel b{font-size:34px;font-variant-numeric:tabular-nums}
+#aj{left:18px;top:18px}#aj h1{margin:0 0 4px;font-size:18px}#aj b{color:#17479e}
+#med{right:18px;bottom:18px;max-width:55vw;font-size:12px;font-variant-numeric:tabular-nums}
+#carga{left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="aj" class="cx"><h1>Teste de física na Buarque</h1>
+<b>W A S D</b> ou setas: dirigir<br><b>Espaço</b>: freio de mão<br><b>1 / 2</b>: carro firme / carro solto<br><b>B</b>: soltar caixas na frente<br><b>R</b>: desvirar o carro · <b>T</b>: recomeçar<br><b>C</b>: câmera · <b>G</b>: sombras</div>
+<div id="vel" class="cx"><b id="kmh">0</b> km/h<br><span id="modo">Carro firme</span></div>
+<div id="med" class="cx">medindo…</div>
+<div id="carga" class="cx">Montando a rua…</div>
+<script src="versao-anterior/js/mapa.js"></script><script src="versao-anterior/js/fachadas.js"></script><script src="versao-anterior/js/cidade.js"></script><script src="js/teste-rapier.js"></script>
+</body></html>

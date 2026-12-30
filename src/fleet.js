@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAMPS } from './night.js';
 
 // Frota: carros e motos de assets/veiculos.bin (feito por tools/build_vehicles.html; autores e licenças em assets/veiculos_LICENSE.md).
 // Cada modelo é um só desenho instanciado por distância: perto, completo; longe, simples. Frente em +z, origem no chão.
@@ -20,13 +21,13 @@ export async function createFleet(scene, { base = './assets/', night }) {
     const map = m.map ? await new THREE.TextureLoader().loadAsync(`${base}veiculo_${name}.webp`) : white; if (m.map) { map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; }
     const wheels = Array.from({ length: 5 }, (_, i) => new THREE.Vector2(...(m.wheels[i - 1] ?? [0, 0]))), material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
     material.onBeforeCompile = sh => {
-      sh.uniforms.uSkin = { value: map }; sh.uniforms.uWheel = { value: wheels };
+      sh.uniforms.uSkin = { value: map }; sh.uniforms.uLampOn = LAMPS; sh.uniforms.uWheel = { value: wheels };
       sh.vertexShader = 'attribute vec4 aCol, aMat; attribute vec3 iTint; attribute float iSpin; uniform vec2 uWheel[5]; varying vec4 vCol, vMat; varying vec3 vTint; varying vec2 vSkin;\nvec3 wheel(vec3 v, float k, vec2 c) { if (k < .5) return v; float a = iSpin, s = sin(a), o = cos(a); v.yz -= c; v.yz = vec2(v.y * o - v.z * s, v.y * s + v.z * o); v.yz += c; return v; }\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  float wk = floor(aMat.z * 255. + .5); vec2 wc = uWheel[int(wk)]; objectNormal = wheel(objectNormal, wk, vec2(0.));')
         .replace('#include <begin_vertex>', 'vec3 transformed = wheel(position, wk, wc); vCol = aCol; vMat = aMat; vTint = iTint; vSkin = uv;');
-      sh.fragmentShader = 'uniform sampler2D uSkin; varying vec4 vCol, vMat; varying vec3 vTint; varying vec2 vSkin; float paint;\n' + sh.fragmentShader // a pele tem a cor à esquerda (2/3) e a máscara da pintura à direita
+      sh.fragmentShader = 'uniform sampler2D uSkin; uniform float uLampOn; varying vec4 vCol, vMat; varying vec3 vTint; varying vec2 vSkin; float paint;\n' + sh.fragmentShader // a pele tem a cor à esquerda (2/3) e a máscara da pintura à direita
         .replace('#include <map_fragment>', 'vec3 skin = vMat.w > .5 ? texture2D(uSkin, vec2(vSkin.x * .6667, vSkin.y)).rgb : vec3(1.); paint = vMat.w > .5 ? sqrt(texture2D(uSkin, vec2(.6667 + vSkin.x * .3333, vSkin.y)).r) : vCol.a; diffuseColor.rgb = vCol.rgb * vCol.rgb * skin * mix(vec3(1.), vTint, paint);')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vMat.x, .24, paint);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vMat.y * .85, .12, paint);');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vMat.x, .24, paint);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .66) * uLampOn * .3;') /* luz dos postes, como nas pessoas (walker.js) */.replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vMat.y * .85, .12, paint);');
     }; material.customProgramCacheKey = () => 'frota'; material.envMapIntensity = 1.15;
     kinds[name] = m.lod.map((l, near) => {
       const g = new THREE.BufferGeometry(), at = (C, n, k) => new C(bin, l.at[k], n), P = at(Int16Array, l.n * 3, 0); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P, v => v / 8000), 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, l.n * 3, 1), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(at(Uint16Array, l.n * 2, 2), 2, true)); g.setAttribute('aCol', new THREE.BufferAttribute(at(Uint8Array, l.n * 4, 3), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(at(Uint8Array, l.n * 4, 4), 4, true)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, l.i, 5), 1));
@@ -38,15 +39,17 @@ export async function createFleet(scene, { base = './assets/', night }) {
   const poolMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(glow), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, color: '#6b5f45', polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }), pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 11).rotateX(-Math.PI / 2).translate(0, .24, 5.5), poolMat, 60);
   lamp.setColorAt(0, tint); for (const m of [lamp, pool]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
   const back = new THREE.Vector3(), LAMP = new THREE.Matrix4(), hot = new THREE.Color(3.2, 3, 2.5), red = new THREE.Color(1.5, .05, .03), stop = new THREE.Color(4, .15, .08);
-  return {
-    kinds,
+  const frota = {
+    kinds, longe: FAR,
+    /** De longe, os veículos simples fazem sombra? */
+    sombras(on) { for (const k of Object.values(kinds)) if (k[1] !== k[0]) for (const l of k[1]) l.mesh.castShadow = on; },
     /** Modelo feito de várias malhas { geometry, material, paint }, igual de perto e de longe; paint: a que recebe a cor. */
     add(name, parts) { const all = parts.map(({ geometry, material, paint }) => { const mesh = new THREE.InstancedMesh(geometry, material, 12); if (paint) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(36), 3); mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.name = name; scene.add(mesh); return { mesh, col: mesh.instanceColor }; }); kinds[name] = [all, all]; },
     /** list: { model, m: Matrix4, tint: Color, spin?, moves?, brake? }; eye: câmera; mirrors: os retrovisores estão à vista. */
     draw(list, eye, mirrors) {
       for (const k of Object.values(kinds)) for (const l of k.flat()) l.mesh.count = 0; let lamps = 0, pools = 0; const dark = night?.() > .02; eye.getWorldDirection(back);
       for (const v of list) {
-        p.setFromMatrixPosition(v.m); const dx = p.x - eye.position.x, dz = p.z - eye.position.z, d = Math.hypot(dx, dz); if (d > FAR || d > (mirrors ? 130 : 25) && dx * back.x + dz * back.z < d * .1) continue; // fora do quadro: nem a sombra aparece
+        p.setFromMatrixPosition(v.m); const dx = p.x - eye.position.x, dz = p.z - eye.position.z, d = Math.hypot(dx, dz); if (d > frota.longe || d > (mirrors ? 130 : 25) && dx * back.x + dz * back.z < d * .1) continue; // fora do quadro: nem a sombra aparece
         const parts = kinds[v.model][d < (MODELS[v.model].moto ? NEAR * .6 : NEAR) ? 0 : 1]; if (parts[0].mesh.count >= parts[0].mesh.instanceMatrix.count) continue;
         for (const { mesh, col, spin } of parts) { const i = mesh.count++; mesh.setMatrixAt(i, v.m); if (col) v.tint.toArray(col.array, i * 3); if (spin) spin.array[i] = v.spin ?? 0; }
         if (v.moves && dark) { const q = MODELS[v.model], y = q.h * .42, z = q.l / 2 - .1; for (const [x, zz, c, s] of q.moto ? [[0, z - .25, hot, .07], [0, -z + .05, v.brake ? stop : red, .05]] : [[q.wide * .36, z, hot, .085], [-q.wide * .36, z, hot, .085], [q.wide * .4, -z, v.brake ? stop : red, .07], [-q.wide * .4, -z, v.brake ? stop : red, .07]]) if (lamps < 200) { LAMP.makeScale(s, s, s).setPosition(x, q.moto ? q.h * .72 : y, zz).premultiply(v.m); lamp.setMatrixAt(lamps, LAMP); lamp.setColorAt(lamps++, c); }
@@ -55,5 +58,5 @@ export async function createFleet(scene, { base = './assets/', night }) {
       for (const k of Object.values(kinds)) for (const { mesh, col, spin } of k.flat()) { mesh.visible = mesh.count > 0; if (!mesh.visible) continue; mesh.instanceMatrix.needsUpdate = true; if (col) col.needsUpdate = true; if (spin) spin.needsUpdate = true; }
       lamp.count = lamps; pool.count = pools; lamp.visible = lamps > 0; pool.visible = pools > 0; if (lamps) lamp.instanceMatrix.needsUpdate = lamp.instanceColor.needsUpdate = true; if (pools) pool.instanceMatrix.needsUpdate = true;
     },
-  };
+  }; return frota;
 }

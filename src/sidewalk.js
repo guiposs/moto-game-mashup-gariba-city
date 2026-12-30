@@ -1,6 +1,6 @@
 // Calçada elevada (sem Three.js): faixa da rua mais larga, menos tudo que é pista, entrada ou trilho. A mesma conta serve ao desenho e à moto.
 import { inside, signedArea, clamp, Grid } from './geo.js';
-import { clip, walk } from './lots.js';
+import { clip, walk, WALKS } from './lots.js';
 
 export const TOP = .3, ROAD = .16, GROUND = .03; // altura sobre o relevo (m): calçada, rua, grama
 const RAMP = .3; // m em que a roda sobe o meio-fio
@@ -41,7 +41,7 @@ export function createSidewalk(nearRoad) {
       const up = this.table?.(x, z); if (up) return up;
       if (this.open(x, z)) return ROAD;
       let h = GROUND; const any = nearRoad(x, z, .5); if (any && any.d < 0) return ROAD; if (this.padded(x, z)) return TOP;
-      for (const w of [2, 3]) { const d = nearRoad(x, z, w, r => walk(r) === w)?.d; if (d !== undefined) h = Math.max(h, ROAD + (TOP - ROAD) * clamp(d / RAMP, 0, 1) - (TOP - GROUND) * clamp(1 - (w - d) / RAMP, 0, 1)); }
+      for (const w of WALKS) { const d = nearRoad(x, z, w, r => walk(r) === w)?.d; if (d !== undefined) h = Math.max(h, ROAD + (TOP - ROAD) * clamp(d / RAMP, 0, 1) - (TOP - GROUND) * clamp(1 - (w - d) / RAMP, 0, 1)); }
       return h;
     },
   };

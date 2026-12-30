@@ -1,9 +1,9 @@
 import { wallKit } from './parts.js';
-import { HALF } from './centro.js';
+import { FIM, HALF } from './rua.js';
 
-// Casas e mobiliário do centro histórico. Modelo próprio, olhando fotos públicas da rua (nenhuma entra no jogo). O plano (quem fica onde) está em centro.js.
+// Casas e mobiliário do centro histórico ao norte da Rua Júlio de Castilhos, e as peças de mobiliário que a praça usa. O trecho ao sul é do Gariba City (buarque.js). Modelo próprio, olhando fotos públicas da rua (nenhuma entra no jogo). O plano (quem fica onde) está em centro.js.
 // Campos da casa: f altura dos andares; g, u, cg, cu vãos (principal e esquina chanfrada); top platibanda ou eave beiral; crest [posição, largura, altura, forma]; pil pilastras; orn ornatos; awn toldo; marq marquise.
-export const RUA_COR = { iron: '#26282b', bench: '#8a5a38', pot: '#3a3a3d', leaf: '#4f8a3c', table: '#7a4b2c', sun: '#efe3c8', piso: '#c3c0b8', guia: '#dcb43a' };
+export const RUA_COR = { iron: '#26282b', bench: '#8a5a38', pot: '#3a3a3d', leaf: '#4f8a3c', table: '#7a4b2c', sun: '#efe3c8' };
 const C = RUA_COR, GLASS = '#a5dcee', GLASS2 = '#8ccbe2', SHOP = '#8ccbe3', FLOR = ['#e8447a', '#f07aa8', '#d92f4b', '#ff9cc0'];
 
 /** k: ferramentas de world.js { B, D, H, scene, flat, solids, street(aresta) } */
@@ -110,37 +110,24 @@ export function moveis({ B, D, solids, heads }) {
   const poste = (o, n) => { // ferro, lanterna e dois cestos de flores
     const { x, y, z, u } = o;
     torno(B, x, y, z, [[.2, 0], [.2, .12], [.13, .22], [.13, .7], [.09, .8], [.055, .95], [.045, 3.35], [.09, 3.42], [.13, 3.55]], C.iron);
-    torno(B, x, y, z, [[.11, 3.55], [.2, 4.02]], '#fff2b8', 6); torno(B, x, y, z, [[.27, 4.02], [.17, 4.2], [.05, 4.3], [.03, 4.48]], C.iron, 6); heads.push([x, z]);
+    torno(B, x, y, z, [[.11, 3.55], [.2, 4.02]], '#fff2b8', 6); torno(B, x, y, z, [[.27, 4.02], [.17, 4.2], [.05, 4.3], [.03, 4.48]], C.iron, 6); heads.push([x, z, y + 3.8, 0]);
     block(o, 0, 0, 2.75, 1.1, .05, .05, C.iron); for (const q of [-1, 1]) { block(o, q * .5, 0, 2.5, .02, .27, .02, C.iron, D); flores(x + u[0] * .5 * q, y + 2.35, z + u[1] * .5 * q, .27, n + q); }
     hit(o, .16, .16);
   };
   return { block, hit, flores, banco, vaso, poste };
 }
 
-/** Postes, bancos, mesas, floreiras, lixeiras e o portão ao lado da Casa Déco. k: { B, D, H, solids, heads, floor(x, z): altura do piso, free(x, z): é calçada? } */
-export function buildMobilia(k, { C: axis, houses, gates }) {
-  const { B, D, H, solids, free } = k, { block, hit, banco, vaso, poste } = moveis(k), TOPO = .3, put = [];
+/** Postes, bancos, floreiras, lixeiras e mesas de café, de `de` para o norte. k: { B, D, H, solids, heads, free(x, z): é calçada? } */
+export function buildMobilia(k, { C: axis, houses }) {
+  const { B, D, H, free } = k, { block, hit, banco, vaso, poste } = moveis(k), TOPO = .3, put = [], de = FIM + 8;
   const spot = (s, t, r) => { const [x, z] = axis.P(s, t); return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([a, b]) => free(x + a, z + b)) && put.every(q => Math.hypot(q[0] - x, q[1] - z) > q[2] + r) ? (put.push([x, z, r]), { x, z, y: H(x, z) + TOPO, u: axis.dir(s), t }) : null; };
   let n = 0;
 
-  for (const w of [-1, 1]) for (let s = w > 0 ? 31 : 39; s < axis.l - 4; s += 16) { // poste de ferro com lanterna e dois cestos de flores
-    const o = [0, 2, -2, 4].map(d => spot(s + d, w * (HALF + .5), .25)).find(Boolean); if (!o) continue; poste(o, n++);
+  for (const w of [-1, 1]) for (let s = de + (w > 0 ? 0 : 8); s < axis.s1 - 4; s += 16) { // poste de ferro com lanterna e dois cestos de flores
+    const o = [0, 2, -2, 4].map(d => spot(s + d, w * (HALF + .5), .25)).find(Boolean); if (o) poste(o, n++);
   }
-  const mesa = (o, sun) => { // mesa de piquenique com os dois bancos presos
-    block(o, 0, 0, .72, 1.6, .06, .7, C.table); for (const b of [-.62, .62]) block(o, 0, b, .42, 1.6, .05, .26, C.table); for (const a of [-.55, .55]) { block(o, a, 0, 0, .08, .72, .1, C.table); block(o, a, 0, .34, .07, .08, 1.4, C.table); for (const b of [-.62, .62]) block(o, a, b, 0, .08, .42, .08, C.table); } hit(o, .8, .75);
-    if (sun) { torno(B, o.x, o.y, o.z, [[.03, .7], [.03, 2.6]], C.bench, 6); torno(B, o.x, o.y, o.z, [[1.35, 2.15], [.05, 2.75]], C.sun, 8); for (let i = 0; i < 8; i++) { const P = a => [o.x + Math.cos(a * Math.PI / 4) * 1.35, o.y + 2.15, o.z + Math.sin(a * Math.PI / 4) * 1.35]; B.tri(P(i), P(i + 1), [o.x, o.y + 2.72, o.z], C.sun, [0, -1, 0]); } }
-  };
   const cafe = o => { torno(B, o.x, o.y, o.z, [[.2, 0], [.03, .05], [.03, .7], [.34, .71], [.34, .75]], C.iron); for (const q of [-1, 1]) { block(o, q * .62, 0, .43, .4, .05, .4, C.bench); block(o, q * .8, 0, .48, .04, .42, .38, C.bench); for (const a of [.46, .78]) for (const b of [-.16, .16]) block(o, q * a, b, 0, .035, .43, .035, C.iron, D); } hit(o, .8, .3); };
   const lixo = o => { torno(B, o.x, o.y, o.z, [[.04, 0], [.04, .35], [.2, .36], [.24, .9]], C.iron); hit(o, .2, .2); };
-
-  const perto = id => houses.filter(h => h.casa.id === id).map(h => h.casa), deco = perto('deco')[0]; mesaEm(deco.s - 2.6, true); mesaEm(deco.s + 1.8, false);
-  function mesaEm(s, sun) { const o = spot(s, deco.side * (HALF + 1.25), .7); if (o) mesa(o, sun); }
-  for (const id of ['luna', 'forh', 'galeria', 'nehme', 'rosa', 'amarelo', 'antonio', 'bellini']) for (const h of perto(id)) for (const d of [-2.6, 2.2]) { const o = spot(h.s + d, h.side * (HALF + 1.3), .5); if (o) cafe(o); } // cadeiras: o lugar exato é dedução
-  for (const w of [-1, 1]) for (let s = w > 0 ? 35 : 43, i = 0; s < axis.l - 4; s += 5.3, i++) { const [f, r, t] = [[banco, .5, .95], [vaso, .5, .8], null, [banco, .5, .95], [lixo, .3, .5], null][i % 6] ?? []; const o = f && spot(s, w * (HALF + t), r); if (o) f(o, i); }
-
-  for (const g of gates) { // portão de ferro no vão
-    const [a, b] = [g.s, g.e].map(s => axis.P(s, g.side * (HALF + 3.3))), l = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], at = t => [a[0] + u[0] * t, a[1] + u[1] * t];
-    for (let t = .1; t < l; t += .15) { const [x, z] = at(t); D.box(x, H(x, z) + .3, z, u, .035, 2.1 + .35 * Math.sin(Math.PI * t / l), .035, C.iron); } for (const y of [.5, 2.1]) { const [x, z] = at(l / 2); D.box(x, H(x, z) + y, z, u, l, .06, .05, C.iron); }
-    solids.push([a, b, [b[0] - u[1] * .2, b[1] + u[0] * .2], [a[0] - u[1] * .2, a[1] + u[0] * .2]]);
-  }
+  for (const h of houses.filter(h => /amarelo|antonio|bellini/.test(h.casa.id))) for (const d of [-2.6, 2.2]) { const o = spot(h.casa.s + d, h.casa.side * (HALF + 2.4), .5); if (o) cafe(o); } // cadeiras: o lugar exato é dedução
+  for (const w of [-1, 1]) for (let s = de + (w > 0 ? 4 : 12), i = 0; s < axis.s1 - 4; s += 5.3, i++) { const [f, r, t] = [[banco, .5, .95], [vaso, .5, .8], null, [banco, .5, .95], [lixo, .3, .5], null][i % 6] ?? []; const o = f && spot(s, w * (HALF + t), r); if (o) f(o, i); }
 }

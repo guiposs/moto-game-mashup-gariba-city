@@ -2,7 +2,8 @@
 import { closestOnSeg, inside, signedArea, clamp, Grid } from './geo.js';
 
 /** Largura da calçada (m) de cada lado da rua. */
-export const walk = r => r.w >= 7.5 ? 3 : r.w >= 5 ? 2 : 0;
+export const walk = r => r.walk ?? (r.w >= 7.5 ? 3 : r.w >= 5 ? 2 : 0);
+export const WALKS = [2, 3, 4.2]; // as larguras que existem no mapa; a última é a da Buarque de Macedo (rua.js)
 
 const TURN = .26, SNAP = 1.4, MOVE = 7, EPS = .02; // giro máximo (rad); folga (m) até a calçada que é fechada; recuo máximo (m)
 const center = p => [0, 1].map(k => p.reduce((s, q) => s + q[k], 0) / p.length), shift = (p, x, z) => p.map(q => [q[0] + x, q[1] + z]);
